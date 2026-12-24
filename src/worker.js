@@ -200,6 +200,8 @@ export default {
         avgPot: 0,
         pin: (body.pin || "").trim(),
         dealerIdx: 0, pot: 0, community: [], deck: [], stage: "waiting", turnIdx: 0, autoDealAt: 0,
+        actedMask: [false, false, false, false, false, false],
+        lastAction: "",
         handId: Math.floor(80000000 + Math.random() * 9000000),
         seats: Array(6).fill(null)
       };
@@ -219,6 +221,7 @@ export default {
       if (body.action === "sync") {
         if (table.pin && table.pin !== (body.pin || "").trim()) return jsonErr("PIN код буруу", cors);
         if (maybeAutoDeal(table)) dirty = true;
+        if (advanceBotTurns(table)) dirty = true;
       }
 
       if (body.action === "sit") {
@@ -233,8 +236,9 @@ export default {
         user.chips -= buyInAmt;
         user.inPlay = (user.inPlay || 0) + buyInAmt;
         await env.POKER_DB.put(uKey, JSON.stringify(user));
-        table.seats[seat] = { username, chips: buyInAmt, hand: [], bet: 0, folded: false, isBot: false };
+        table.seats[seat] = { username, chips: buyInAmt, hand: [], bet: 0, folded: false, isBot: false, lastMove: "" };
         if (table.stage === "waiting") maybeAutoDeal(table);
+        advanceBotTurns(table);
         dirty = true;
       }
 
@@ -263,8 +267,9 @@ export default {
       if (body.action === "add_bot") {
         const freeIdx = table.seats.findIndex(s => !s);
         if (freeIdx === -1) return jsonErr("Ширээ дүүрсэн", cors);
-        table.seats[freeIdx] = { username: "Бот_" + (freeIdx + 1), chips: table.sb * 80, hand: [], bet: 0, folded: false, isBot: true };
+        table.seats[freeIdx] = { username: "Бот_" + (freeIdx + 1), chips: table.sb * 80, hand: [], bet: 0, folded: false, isBot: true, lastMove: "" };
         if (table.stage === "waiting") maybeAutoDeal(table);
+        advanceBotTurns(table);
         dirty = true;
       }
 
@@ -272,23 +277,22 @@ export default {
         const activeSeats = table.seats.map((s, i) => ({ s, i })).filter(x => x.s && x.s.chips > 0);
         if (activeSeats.length < 2) return jsonErr("Ядаж 2 тоглогч суусан байх хэрэгтэй", cors);
         dealHand(table);
+        advanceBotTurns(table);
         dirty = true;
       }
 
       if (body.action === "player_action") {
-        const idx = table.seats.findIndex(s => s && s.username === username);
-        if (idx === -1) return jsonErr("Та ширээнд суугаагүй байна", cors);
-        const p = table.seats[idx];
-        const maxBet = Math.max(...table.seats.filter(Boolean).map(x => x.bet));
-        if (body.move === "fold") p.folded = true;
-        else if (body.move === "call") {
-          const need = Math.min(p.chips, Math.max(0, maxBet - p.bet));
-          p.chips -= need; p.bet += need; table.pot += need;
-        } else if (body.move === "raise") {
-          const raiseAmt = Math.min(p.chips, Math.max(table.bb, Number(body.amount) || table.bb * 2));
-          p.chips -= raiseAmt; p.bet += raiseAmt; table.pot += raiseAmt;
+        if (table.stage === "waiting" || table.stage === "showdown") {
+          return jsonErr("Одоо нүүдэл хийх шат биш байна", cors);
         }
-        advanceGame(table);
+        const idx = table.seats.findIndex(s => s && s.username === username && !s.isBot);
+        if (idx === -1) return jsonErr("Та ширээнд суугаагүй байна", cors);
+        if (table.turnIdx !== idx) return jsonErr("Одоо таны ээлж биш байна", cors);
+
+        const move = body.move === "fold" ? "fold" : (body.move === "raise" ? "raise" : "call");
+        applyMoveToSeat(table, idx, move, body.amount);
+        stepTurnOrStage(table);
+        advanceBotTurns(table);
         dirty = true;
       }
 
@@ -329,18 +333,21 @@ function nowLabel() {
   return (d.getMonth() + 1) + "-р сарын " + d.getDate() + " " + d.toTimeString().slice(0, 5);
 }
 function sanitizeUser(u) { const { password, ...rest } = u; return rest; }
+
 async function ensureSeeded(kv) {
   const existing = await kv.list({ prefix: "table:" });
   if (existing.keys.length === 0) {
     for (const t of SEED_TABLES) {
       await kv.put("table:" + t.id, JSON.stringify({
         ...t, dealerIdx: 0, pot: 0, community: [], deck: [], stage: "waiting", turnIdx: 0, autoDealAt: 0,
+        actedMask: [false, false, false, false, false, false], lastAction: "",
         handId: Math.floor(80000000 + Math.random() * 9000000), seats: Array(6).fill(null)
       }));
     }
   }
   if (!(await kv.get("tournaments:list"))) await kv.put("tournaments:list", JSON.stringify(SEED_TOURNAMENTS));
 }
+
 async function getAllTables(kv) {
   const list = await kv.list({ prefix: "table:" });
   const out = [];
@@ -357,6 +364,7 @@ async function getAllTables(kv) {
   }
   return out;
 }
+
 function createDeck() {
   const suits = ["♠", "♥", "♦", "♣"], ranks = ["2","3","4","5","6","7","8","9","10","J","Q","K","A"], deck = [];
   for (const s of suits) for (const r of ranks) deck.push(r + s);
@@ -366,6 +374,7 @@ function createDeck() {
   }
   return deck;
 }
+
 function nextOccupied(seats, from) {
   for (let k = 1; k <= 6; k++) {
     const idx = (from + k) % 6;
@@ -373,12 +382,42 @@ function nextOccupied(seats, from) {
   }
   return from;
 }
+
+function nextSeatIdx(seats, fromIdx) {
+  for (let k = 1; k <= 6; k++) {
+    const idx = (fromIdx + k) % 6;
+    const s = seats[idx];
+    if (s && !s.folded && s.chips > 0) return idx;
+  }
+  return -1;
+}
+
+function getMaxBet(table) {
+  return Math.max(0, ...table.seats.filter(Boolean).map(s => Number(s.bet) || 0));
+}
+
+function resetRoundBets(table) {
+  for (const s of table.seats) {
+    if (s) s.bet = 0;
+  }
+  table.actedMask = [false, false, false, false, false, false];
+}
+
+function isRoundComplete(table) {
+  const active = table.seats.map((s, i) => ({ s, i })).filter(x => x.s && !x.s.folded && x.s.chips > 0);
+  if (active.length <= 1) return true;
+  const maxBet = getMaxBet(table);
+  const acted = table.actedMask || Array(6).fill(false);
+  return active.every(({ s, i }) => acted[i] && (Number(s.bet) || 0) === maxBet);
+}
+
 function postBlind(table, idx, amt) {
   const p = table.seats[idx];
   if (!p) return;
   const pay = Math.min(p.chips, amt);
-  p.chips -= pay; p.bet += pay; table.pot += pay;
+  p.chips -= pay; p.bet = pay; table.pot += pay;
 }
+
 function dealHand(table) {
   const deck = createDeck();
   const cardCount = table.mode === "omaha6" ? 6 : (table.mode === "omaha" ? 4 : 2);
@@ -387,20 +426,25 @@ function dealHand(table) {
   table.pot = 0;
   table.stage = "preflop";
   table.autoDealAt = 0;
+  table.actedMask = [false, false, false, false, false, false];
+  table.lastAction = "Шинэ гар эхэллээ";
   table.dealerIdx = nextOccupied(table.seats, table.dealerIdx || 0);
   for (const s of table.seats) {
     if (!s) continue;
     s.hand = deck.splice(0, cardCount);
     s.bet = 0;
     s.folded = false;
+    s.lastMove = "";
   }
   const sbIdx = nextOccupied(table.seats, table.dealerIdx);
   const bbIdx = nextOccupied(table.seats, sbIdx);
   postBlind(table, sbIdx, table.sb);
   postBlind(table, bbIdx, table.bb);
-  table.turnIdx = nextOccupied(table.seats, bbIdx);
+  const firstTurn = nextSeatIdx(table.seats, bbIdx);
+  table.turnIdx = firstTurn === -1 ? 0 : firstTurn;
   table.deck = deck;
 }
+
 function maybeAutoDeal(table) {
   const active = table.seats.filter(s => s && s.chips > 0);
   if (active.length < 2) {
@@ -417,26 +461,132 @@ function maybeAutoDeal(table) {
   }
   return false;
 }
-function advanceGame(table) {
+
+function applyMoveToSeat(table, idx, move, raiseAmount) {
+  const p = table.seats[idx];
+  if (!p || p.folded) return;
+  const maxBet = getMaxBet(table);
+  table.actedMask = table.actedMask || Array(6).fill(false);
+
+  if (move === "fold") {
+    p.folded = true;
+    p.lastMove = "Fold";
+    table.actedMask[idx] = true;
+    table.lastAction = p.username + " Fold";
+    return;
+  }
+
+  if (move === "call") {
+    const need = Math.min(p.chips, Math.max(0, maxBet - (Number(p.bet) || 0)));
+    p.chips -= need;
+    p.bet = (Number(p.bet) || 0) + need;
+    table.pot += need;
+    p.lastMove = need === 0 ? "Check" : "Call";
+    table.actedMask[idx] = true;
+    table.lastAction = p.username + " " + p.lastMove;
+    return;
+  }
+
+  if (move === "raise") {
+    const add = Math.min(p.chips, Math.max(table.bb, Number(raiseAmount) || table.bb * 2));
+    p.chips -= add;
+    p.bet = (Number(p.bet) || 0) + add;
+    table.pot += add;
+    p.lastMove = "Raise";
+    table.actedMask = [false, false, false, false, false, false];
+    table.actedMask[idx] = true;
+    table.lastAction = p.username + " Raise +" + add.toLocaleString();
+  }
+}
+
+function stepTurnOrStage(table) {
   const alive = table.seats.filter(s => s && !s.folded);
   if (alive.length === 1) {
     alive[0].chips += table.pot;
+    table.lastAction = alive[0].username + " потыг авлаа (" + table.pot.toLocaleString() + ")";
     table.pot = 0;
     table.stage = "showdown";
     table.autoDealAt = Date.now() + AUTO_DEAL_DELAY_MS;
     return;
   }
-  if (table.stage === "preflop") { table.community = table.deck.splice(0, 3); table.stage = "flop"; }
-  else if (table.stage === "flop") { table.community.push(...table.deck.splice(0, 1)); table.stage = "turn"; }
-  else if (table.stage === "turn") { table.community.push(...table.deck.splice(0, 1)); table.stage = "river"; }
-  else if (table.stage === "river") {
+
+  if (!isRoundComplete(table)) {
+    const nextIdx = nextSeatIdx(table.seats, table.turnIdx ?? table.dealerIdx ?? 0);
+    if (nextIdx !== -1) table.turnIdx = nextIdx;
+    return;
+  }
+
+  resetRoundBets(table);
+  if (table.stage === "preflop") {
+    table.community = table.deck.splice(0, 3);
+    table.stage = "flop";
+  } else if (table.stage === "flop") {
+    table.community.push(...table.deck.splice(0, 1));
+    table.stage = "turn";
+  } else if (table.stage === "turn") {
+    table.community.push(...table.deck.splice(0, 1));
+    table.stage = "river";
+  } else {
     table.stage = "showdown";
     const winner = alive[Math.floor(Math.random() * alive.length)];
     winner.chips += table.pot;
+    table.lastAction = winner.username + " хожлоо (" + table.pot.toLocaleString() + ")";
     table.pot = 0;
     table.autoDealAt = Date.now() + AUTO_DEAL_DELAY_MS;
+    return;
   }
+
+  const firstToAct = nextSeatIdx(table.seats, table.dealerIdx ?? 0);
+  if (firstToAct !== -1) table.turnIdx = firstToAct;
 }
+
+function advanceBotTurns(table) {
+  if (!table || table.stage === "waiting" || table.stage === "showdown") return false;
+  let changed = false;
+  let safety = 0;
+
+  while (safety < 30) {
+    safety++;
+    const alive = table.seats.filter(s => s && !s.folded);
+    if (alive.length <= 1) {
+      stepTurnOrStage(table);
+      changed = true;
+      break;
+    }
+
+    const idx = table.turnIdx;
+    const seat = table.seats[idx];
+    if (!seat || seat.folded || seat.chips <= 0) {
+      const nextIdx = nextSeatIdx(table.seats, idx ?? 0);
+      if (nextIdx === -1) break;
+      table.turnIdx = nextIdx;
+      changed = true;
+      continue;
+    }
+
+    if (!seat.isBot) break;
+
+    const maxBet = getMaxBet(table);
+    const toCall = Math.max(0, maxBet - (Number(seat.bet) || 0));
+    const r = Math.random();
+
+    if (toCall > table.bb * 4 && r < 0.25) {
+      applyMoveToSeat(table, idx, "fold", 0);
+    } else if (r > 0.85 && seat.chips > table.bb * 3) {
+      applyMoveToSeat(table, idx, "raise", table.bb);
+    } else {
+      applyMoveToSeat(table, idx, "call", 0);
+    }
+
+    stepTurnOrStage(table);
+    changed = true;
+
+    if (table.stage === "showdown") break;
+  }
+
+  return changed;
+}
+
 function sanitizeTable(table, viewer) {
   return {
     ...table, deck: undefined,
@@ -545,6 +695,7 @@ const HTML = `<!doctype html>
   .seat { position:absolute; width:108px; text-align:center; transform:translate(-50%,-50%); font-size:12px; }
   .seat-btn { width:62px; height:62px; border-radius:50%; border:2px solid #8a85a8; background:#2c2842; color:#fff; font-weight:700; cursor:pointer; }
   .seat-box { background:rgba(16,15,28,.9); border-radius:10px; padding:6px; border:1px solid #d4a62a; }
+  .seat-box.turn { border-color:#4ef08a; box-shadow:0 0 12px rgba(78,240,138,.75); }
   .hand-fan { display:flex; justify-content:center; align-items:center; margin-top:4px; height:30px; }
   .card-back { width:20px; height:28px; border-radius:3px; background:linear-gradient(135deg,#2c4c9c,#1a2e63); border:1.5px solid #fff; margin-left:-10px; box-shadow:0 2px 4px rgba(0,0,0,.5); }
   .card-back:first-child { margin-left:0; }
@@ -645,6 +796,7 @@ const HTML = `<!doctype html>
       <div style="background:rgba(0,0,0,.45);display:inline-block;padding:4px 12px;border-radius:12px;font-size:13px">Пот: <b id="gPot">0</b> • <span id="gStage">waiting</span></div>
       <div class="comm-cards" id="gComm"></div>
       <div style="font-size:11px;opacity:.9;margin-top:6px" id="gStakes"></div>
+      <div style="font-size:11px;color:#ffd54f;margin-top:4px" id="gLastAct"></div>
     </div>
     <div id="seatsLayer"></div>
   </div>
@@ -775,15 +927,17 @@ async function enterTable(id,hasPin,presetPin=""){
 }
 function renderTable(t){
   gName.innerText=t.name; gMeta.innerText="Hand #" + t.handId + " • " + t.mode.toUpperCase(); gPot.innerText=Number(t.pot||0).toLocaleString(); gStage.innerText=t.stage; gStakes.innerText="Stakes: " + t.sb.toLocaleString() + "/" + t.bb.toLocaleString();
+  gLastAct.innerText=t.lastAction||"";
   gComm.innerHTML=(t.community||[]).map(cardHtml).join("");
   seatsLayer.innerHTML=t.seats.map(function(s,i){
     const pos=SEAT_POS[i];
     if(!s) return '<div class="seat" style="left:' + pos.left + ';top:' + pos.top + '"><button class="seat-btn" onclick="sit(' + i + ')">СУУХ</button></div>';
     const hasHidden = (s.hand||[]).some(c => c === "🂠");
+    const isTurn = (t.stage !== "waiting" && t.stage !== "showdown" && i === t.turnIdx && !s.folded);
     const handMarkup = hasHidden
       ? '<div class="hand-fan">' + (s.hand||[]).map(cardHtml).join("") + '</div>'
       : '<div class="cards">' + (s.hand||[]).map(cardHtml).join("") + '</div>';
-    return '<div class="seat" style="left:' + pos.left + ';top:' + pos.top + '"><div class="seat-box"><div><b>' + s.username + '</b> ' + (i===t.dealerIdx?'<span style="background:#fff;color:#111;border-radius:50%;padding:0 4px">D</span>':'') + '</div><div>' + Number(s.chips).toLocaleString() + '</div>' + handMarkup + '</div></div>';
+    return '<div class="seat" style="left:' + pos.left + ';top:' + pos.top + '"><div class="seat-box ' + (isTurn?'turn':'') + '"><div><b>' + s.username + '</b> ' + (i===t.dealerIdx?'<span style="background:#fff;color:#111;border-radius:50%;padding:0 4px">D</span>':'') + '</div><div>' + Number(s.chips).toLocaleString() + '</div>' + (s.lastMove?'<div style="font-size:10px;color:#9ef0b8">' + s.lastMove + '</div>':'') + handMarkup + '</div></div>';
   }).join("");
 }
 function cardHtml(c){
