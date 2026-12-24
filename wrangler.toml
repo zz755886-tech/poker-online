@@ -1,0 +1,7 @@
+name = "poker-online"
+main = "src/worker.js"
+compatibility_date = "2026-12-25"
+
+[[kv_namespaces]]
+binding = "POKER_DB"
+id = "ЭНД_KV_NAMESPACE_ID_ТАВИНА"
