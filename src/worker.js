@@ -238,6 +238,28 @@ export default {
         dirty = true;
       }
 
+      if (body.action === "stand_up") {
+        const idx = table.seats.findIndex(s => s && s.username === username && !s.isBot);
+        if (idx === -1) return jsonErr("Та ширээнд суугаагүй байна", cors);
+        const p = table.seats[idx];
+        const uKey = "user:" + username.toLowerCase();
+        const user = await env.POKER_DB.get(uKey, "json");
+        if (user) {
+          const returnAmt = Number(p.chips) || 0;
+          user.chips = (Number(user.chips) || 0) + returnAmt;
+          user.inPlay = Math.max(0, (Number(user.inPlay) || 0) - returnAmt);
+          await env.POKER_DB.put(uKey, JSON.stringify(user));
+        }
+        table.seats[idx] = null;
+        if (table.seats.filter(s => s && s.chips > 0).length < 2) {
+          table.stage = "waiting";
+          table.pot = 0;
+          table.community = [];
+          table.autoDealAt = 0;
+        }
+        dirty = true;
+      }
+
       if (body.action === "add_bot") {
         const freeIdx = table.seats.findIndex(s => !s);
         if (freeIdx === -1) return jsonErr("Ширээ дүүрсэн", cors);
@@ -520,11 +542,16 @@ const HTML = `<!doctype html>
   .t-right { background:rgba(0,0,0,.28); padding:10px; text-align:center; min-width:125px; font-size:12px; color:#fff; }
   .badge { display:inline-block; font-size:10px; padding:2px 5px; border:1px solid rgba(255,255,255,.45); border-radius:4px; margin-right:4px; }
   .felt { position:relative; margin:16px auto; width:100%; max-width:420px; height:500px; border-radius:210px; background:radial-gradient(circle,#2f8a4b,#174b29); border:10px solid #d4a62a; box-shadow:0 0 0 5px #1a1829 inset; padding:18px; }
-  .seat { position:absolute; width:98px; text-align:center; transform:translate(-50%,-50%); font-size:12px; }
+  .seat { position:absolute; width:108px; text-align:center; transform:translate(-50%,-50%); font-size:12px; }
   .seat-btn { width:62px; height:62px; border-radius:50%; border:2px solid #8a85a8; background:#2c2842; color:#fff; font-weight:700; cursor:pointer; }
-  .seat-box { background:rgba(16,15,28,.88); border-radius:10px; padding:5px; border:1px solid #d4a62a; }
+  .seat-box { background:rgba(16,15,28,.9); border-radius:10px; padding:6px; border:1px solid #d4a62a; }
+  .hand-fan { display:flex; justify-content:center; align-items:center; margin-top:4px; height:30px; }
+  .card-back { width:20px; height:28px; border-radius:3px; background:linear-gradient(135deg,#2c4c9c,#1a2e63); border:1.5px solid #fff; margin-left:-10px; box-shadow:0 2px 4px rgba(0,0,0,.5); }
+  .card-back:first-child { margin-left:0; }
   .cards { display:flex; justify-content:center; gap:3px; flex-wrap:wrap; margin-top:4px; }
+  .comm-cards { display:flex; justify-content:center; gap:6px; margin-top:10px; }
   .card { background:#fff; color:#111; border-radius:4px; padding:2px 5px; font-weight:800; font-size:13px; }
+  .comm-cards .card { font-size:20px; padding:8px 10px; min-width:44px; border-radius:6px; box-shadow:0 3px 6px rgba(0,0,0,.4); }
   .card.red { color:#c62828; }
   .tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; background:#141221; padding:6px; border-radius:10px; margin-bottom:10px; }
   .tab { padding:8px 4px; text-align:center; border-radius:8px; font-size:11px; font-weight:700; cursor:pointer; background:#26233b; }
@@ -608,12 +635,15 @@ const HTML = `<!doctype html>
 <div id="view-game" class="wrap hidden">
   <div class="panel" style="display:flex;justify-content:space-between;align-items:center">
     <div><b id="gName">Ширээ</b><br><small id="gMeta">Hand #0</small></div>
-    <button class="btn btn-blue" onclick="goTab('tables')">Лобби</button>
+    <div style="display:flex;gap:6px">
+      <button class="btn btn-gold" onclick="tableCmd('stand_up')">Босох</button>
+      <button class="btn btn-blue" onclick="goTab('tables')">Лобби</button>
+    </div>
   </div>
   <div class="felt">
-    <div style="position:absolute;top:122px;left:50%;transform:translateX(-50%);text-align:center;width:90%">
+    <div style="position:absolute;top:122px;left:50%;transform:translateX(-50%);text-align:center;width:92%">
       <div style="background:rgba(0,0,0,.45);display:inline-block;padding:4px 12px;border-radius:12px;font-size:13px">Пот: <b id="gPot">0</b> • <span id="gStage">waiting</span></div>
-      <div class="cards" id="gComm" style="margin-top:8px"></div>
+      <div class="comm-cards" id="gComm"></div>
       <div style="font-size:11px;opacity:.9;margin-top:6px" id="gStakes"></div>
     </div>
     <div id="seatsLayer"></div>
@@ -749,12 +779,20 @@ function renderTable(t){
   seatsLayer.innerHTML=t.seats.map(function(s,i){
     const pos=SEAT_POS[i];
     if(!s) return '<div class="seat" style="left:' + pos.left + ';top:' + pos.top + '"><button class="seat-btn" onclick="sit(' + i + ')">СУУХ</button></div>';
-    return '<div class="seat" style="left:' + pos.left + ';top:' + pos.top + '"><div class="seat-box"><div><b>' + s.username + '</b> ' + (i===t.dealerIdx?'<span style="background:#fff;color:#111;border-radius:50%;padding:0 4px">D</span>':'') + '</div><div>' + Number(s.chips).toLocaleString() + '</div><div class="cards">' + (s.hand||[]).map(cardHtml).join("") + '</div></div></div>';
+    const hasHidden = (s.hand||[]).some(c => c === "🂠");
+    const handMarkup = hasHidden
+      ? '<div class="hand-fan">' + (s.hand||[]).map(cardHtml).join("") + '</div>'
+      : '<div class="cards">' + (s.hand||[]).map(cardHtml).join("") + '</div>';
+    return '<div class="seat" style="left:' + pos.left + ';top:' + pos.top + '"><div class="seat-box"><div><b>' + s.username + '</b> ' + (i===t.dealerIdx?'<span style="background:#fff;color:#111;border-radius:50%;padding:0 4px">D</span>':'') + '</div><div>' + Number(s.chips).toLocaleString() + '</div>' + handMarkup + '</div></div>';
   }).join("");
 }
-function cardHtml(c){ const red=c.includes("♥")||c.includes("♦"); return '<span class="card ' + (red?'red':'') + '">' + c + '</span>'; }
+function cardHtml(c){
+  if(c==="🂠") return '<span class="card-back"></span>';
+  const red=c.includes("♥")||c.includes("♦");
+  return '<span class="card ' + (red?'red':'') + '">' + c + '</span>';
+}
 async function sit(seat){ const d=await (await fetch("/api/table/"+STATE.currentTable,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"sit",username:STATE.user.username,seat})})).json(); if(!d.ok) return alert(d.error); renderTable(d.table); refreshUser(); }
-async function tableCmd(action){ const d=await (await fetch("/api/table/"+STATE.currentTable,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,username:STATE.user.username})})).json(); if(!d.ok) return alert(d.error); renderTable(d.table); }
+async function tableCmd(action){ const d=await (await fetch("/api/table/"+STATE.currentTable,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,username:STATE.user.username})})).json(); if(!d.ok) return alert(d.error); renderTable(d.table); if(action==="stand_up") refreshUser(); }
 async function playerMove(move){ const d=await (await fetch("/api/table/"+STATE.currentTable,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"player_action",move,amount:2000,username:STATE.user.username})})).json(); if(!d.ok) return alert(d.error); renderTable(d.table); refreshUser(); }
 function cashTab(name){ ["dep","crypto","hist","stat"].forEach(k=>{ document.getElementById("tab-"+k).classList.toggle("active",k===name); document.getElementById("cash-"+k).classList.toggle("hidden",k!==name); }); renderCashTabs(); }
 function renderCashTabs(){
