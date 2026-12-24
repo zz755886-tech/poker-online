@@ -39,7 +39,7 @@ export default {
       await ensureSeeded(env.POKER_DB);
       const tables = await getAllTables(env.POKER_DB);
       const chat = (await env.POKER_DB.get("chat:main", "json")) || [
-        { from: "Admin-b", text: `АНХААР ШИНЭ ДАНС: ${BANK_INFO.bank} ${BANK_INFO.account} (${BANK_INFO.holder}) IBAN ${BANK_INFO.iban}. ГҮЙЛГЭЭНИЙ УТГА ДЭЭР ТОГЛОГЧИЙН НЭРЭЭ БИЧЭЭД ХИЙНЭ ҮҮ.`, time: "06:30" }
+        { from: "Admin-b", text: "АНХААР ШИНЭ ДАНС: " + BANK_INFO.bank + " " + BANK_INFO.account + " (" + BANK_INFO.holder + ") IBAN " + BANK_INFO.iban + ". ГҮЙЛГЭЭНИЙ УТГА ДЭЭР ТОГЛОГЧИЙН НЭРЭЭ БИЧЭЭД ХИЙНЭ ҮҮ.", time: "06:30" }
       ];
       const tournaments = (await env.POKER_DB.get("tournaments:list", "json")) || SEED_TOURNAMENTS;
       return Response.json({ ok: true, bank: BANK_INFO, tables, chat, tournaments }, { headers: cors });
@@ -51,7 +51,7 @@ export default {
       const password = (body.password || "").trim();
       if (!username || !password) return jsonErr("Нэр болон нууц үг оруулна уу", cors);
 
-      const key = `user:${username.toLowerCase()}`;
+      const key = "user:" + username.toLowerCase();
       let user = await env.POKER_DB.get(key, "json");
 
       if (body.mode === "register") {
@@ -82,14 +82,14 @@ export default {
       const amount = Number(body.amount) || 0;
       const method = body.method || "BANK";
       if (!username || amount < BANK_INFO.minAmount) {
-        return jsonErr(`Гүйлгээ хийх доод дүн ${BANK_INFO.minAmount.toLocaleString()}₮`, cors);
+        return jsonErr("Гүйлгээ хийх доод дүн " + BANK_INFO.minAmount.toLocaleString() + "₮", cors);
       }
       const reqItem = {
         id: genId(),
         username,
         amount,
         method,
-        note: `Утга: ${username}`,
+        note: "Утга: " + username,
         status: "pending",
         date: nowLabel()
       };
@@ -97,7 +97,7 @@ export default {
       pending.unshift(reqItem);
       await env.POKER_DB.put("deposits:pending", JSON.stringify(pending.slice(0, 150)));
 
-      const uKey = `user:${username.toLowerCase()}`;
+      const uKey = "user:" + username.toLowerCase();
       const user = await env.POKER_DB.get(uKey, "json");
       if (user) {
         user.history = user.history || [];
@@ -106,7 +106,7 @@ export default {
           type: method === "CRYPTO" ? "Crypto Цэнэглэлт" : "Мөнгө Оруулах",
           amount,
           status: "Хүлээгдэж буй",
-          note: `Утга: ${username}`,
+          note: "Утга: " + username,
           date: reqItem.date
         });
         await env.POKER_DB.put(uKey, JSON.stringify(user));
@@ -123,7 +123,7 @@ export default {
         const item = pending.find(x => x.id === body.id);
         if (!item) return jsonErr("Хүсэлт олдсонгүй", cors);
         pending = pending.filter(x => x.id !== body.id);
-        const uKey = `user:${item.username.toLowerCase()}`;
+        const uKey = "user:" + item.username.toLowerCase();
         const user = await env.POKER_DB.get(uKey, "json");
         if (user) {
           user.chips = (Number(user.chips) || 0) + Number(item.amount);
@@ -135,7 +135,7 @@ export default {
         const item = pending.find(x => x.id === body.id);
         pending = pending.filter(x => x.id !== body.id);
         if (item) {
-          const uKey = `user:${item.username.toLowerCase()}`;
+          const uKey = "user:" + item.username.toLowerCase();
           const user = await env.POKER_DB.get(uKey, "json");
           if (user) {
             user.history = (user.history || []).map(h => h.id === item.id ? { ...h, status: "Татгалзсан" } : h);
@@ -155,7 +155,7 @@ export default {
       const sb = Number(body.sb) || 1000;
       const t = {
         id,
-        name: (body.name || (mode === "omaha6" ? `6 card "ШИРЭЭ" ${id}` : `Ширээ #${id}`)).slice(0, 32),
+        name: (body.name || (mode === "omaha6" ? '6 card "ШИРЭЭ" ' + id : "Ширээ #" + id)).slice(0, 32),
         group: mode === "texas" ? "holdem" : "omaha",
         mode,
         betType: body.betType || "pot-limit",
@@ -163,7 +163,7 @@ export default {
         maxPlayers: 6,
         sb,
         bb: sb * 2,
-        buyIn: `${(sb * 30).toLocaleString()} / ${(sb * 300).toLocaleString()}`,
+        buyIn: (sb * 30).toLocaleString() + " / " + (sb * 300).toLocaleString(),
         theme: mode === "omaha6" ? "card-green" : (mode === "omaha" ? "card-red" : "card-dark"),
         badges: mode === "omaha6" ? ["6 O"] : (mode === "omaha" ? ["PLO", "BJP"] : ["NLH", "BJP"]),
         avgPot: 0,
@@ -172,13 +172,13 @@ export default {
         handId: Math.floor(80000000 + Math.random() * 9000000),
         seats: Array(6).fill(null)
       };
-      await env.POKER_DB.put(`table:${id}`, JSON.stringify(t));
+      await env.POKER_DB.put("table:" + id, JSON.stringify(t));
       return Response.json({ ok: true, tableId: id }, { headers: cors });
     }
 
     if (url.pathname.startsWith("/api/table/") && request.method === "POST") {
       const id = url.pathname.split("/").pop().toUpperCase();
-      const table = await env.POKER_DB.get(`table:${id}`, "json");
+      const table = await env.POKER_DB.get("table:" + id, "json");
       if (!table) return jsonErr("Ширээ олдсонгүй", cors);
       const body = await request.json();
       const username = (body.username || "Тоглогч").trim();
@@ -187,7 +187,7 @@ export default {
       if (body.action === "sit") {
         if (table.pin && table.pin !== (body.pin || "").trim()) return jsonErr("PIN код буруу", cors);
         if (seat < 0 || seat > 5 || table.seats[seat]) return jsonErr("Суудал сул биш байна", cors);
-        const uKey = `user:${username.toLowerCase()}`;
+        const uKey = "user:" + username.toLowerCase();
         const user = await env.POKER_DB.get(uKey, "json");
         if (!user || (Number(user.chips) || 0) <= 0) {
           return jsonErr("Үлдэгдэл 0 байна. Эхлээд Касс хэсгээр цэнэглүүлнэ үү.", cors);
@@ -197,14 +197,14 @@ export default {
         user.inPlay = (user.inPlay || 0) + buyInAmt;
         await env.POKER_DB.put(uKey, JSON.stringify(user));
         table.seats[seat] = { username, chips: buyInAmt, hand: [], bet: 0, folded: false, isBot: false };
-        await env.POKER_DB.put(`table:${id}`, JSON.stringify(table));
+        await env.POKER_DB.put("table:" + id, JSON.stringify(table));
       }
 
       if (body.action === "add_bot") {
         const freeIdx = table.seats.findIndex(s => !s);
         if (freeIdx === -1) return jsonErr("Ширээ дүүрсэн", cors);
-        table.seats[freeIdx] = { username: `Бот_${freeIdx + 1}`, chips: table.sb * 80, hand: [], bet: 0, folded: false, isBot: true };
-        await env.POKER_DB.put(`table:${id}`, JSON.stringify(table));
+        table.seats[freeIdx] = { username: "Бот_" + (freeIdx + 1), chips: table.sb * 80, hand: [], bet: 0, folded: false, isBot: true };
+        await env.POKER_DB.put("table:" + id, JSON.stringify(table));
       }
 
       if (body.action === "deal") {
@@ -229,7 +229,7 @@ export default {
         postBlind(table, bbIdx, table.bb);
         table.turnIdx = nextOccupied(table.seats, bbIdx);
         table.deck = deck;
-        await env.POKER_DB.put(`table:${id}`, JSON.stringify(table));
+        await env.POKER_DB.put("table:" + id, JSON.stringify(table));
       }
 
       if (body.action === "player_action") {
@@ -246,7 +246,7 @@ export default {
           p.chips -= raiseAmt; p.bet += raiseAmt; table.pot += raiseAmt;
         }
         advanceGame(table);
-        await env.POKER_DB.put(`table:${id}`, JSON.stringify(table));
+        await env.POKER_DB.put("table:" + id, JSON.stringify(table));
       }
 
       return Response.json({ ok: true, table: sanitizeTable(table, username) }, { headers: cors });
@@ -266,7 +266,7 @@ export default {
 
     if (url.pathname === "/api/user/refresh" && request.method === "POST") {
       const body = await request.json();
-      const uKey = `user:${(body.username || "").toLowerCase()}`;
+      const uKey = "user:" + (body.username || "").toLowerCase();
       const user = await env.POKER_DB.get(uKey, "json");
       return Response.json({ ok: true, user: user ? sanitizeUser(user) : null }, { headers: cors });
     }
@@ -279,14 +279,14 @@ function jsonErr(error, cors) { return Response.json({ ok: false, error }, { sta
 function genId() { return String(Math.floor(10000000 + Math.random() * 89999999)); }
 function nowLabel() {
   const d = new Date();
-  return `${d.getMonth() + 1}-р сарын ${d.getDate()} ${d.toTimeString().slice(0, 5)}`;
+  return (d.getMonth() + 1) + "-р сарын " + d.getDate() + " " + d.toTimeString().slice(0, 5);
 }
 function sanitizeUser(u) { const { password, ...rest } = u; return rest; }
 async function ensureSeeded(kv) {
   const existing = await kv.list({ prefix: "table:" });
   if (existing.keys.length === 0) {
     for (const t of SEED_TABLES) {
-      await kv.put(`table:${t.id}`, JSON.stringify({
+      await kv.put("table:" + t.id, JSON.stringify({
         ...t, dealerIdx: 0, pot: 0, community: [], deck: [], stage: "waiting", turnIdx: 0,
         handId: Math.floor(80000000 + Math.random() * 9000000), seats: Array(6).fill(null)
       }));
@@ -565,8 +565,13 @@ async function bootstrap() {
   renderTopUser(); renderTables(); renderChat(); renderTournaments();
 }
 function renderTopUser() {
-  if(STATE.user){ topUserBox.innerHTML=`<span style="margin-right:8px"><b>${STATE.user.username}</b></span><button class="btn btn-blue" onclick="goTab('cash')">${Number(STATE.user.chips||0).toLocaleString()}</button>`; balMNT.innerText=Number(STATE.user.chips||0).toLocaleString(); }
-  else { topUserBox.innerHTML=`<button class="btn btn-red" onclick="openAuth('login')">НЭВТРЭХ</button>`; balMNT.innerText="0"; }
+  if(STATE.user){
+    topUserBox.innerHTML='<span style="margin-right:8px"><b>' + STATE.user.username + '</b></span><button class="btn btn-blue" onclick="goTab(\\'cash\\')">' + Number(STATE.user.chips||0).toLocaleString() + '</button>';
+    balMNT.innerText=Number(STATE.user.chips||0).toLocaleString();
+  } else {
+    topUserBox.innerHTML='<button class="btn btn-red" onclick="openAuth(\\'login\\')">НЭВТРЭХ</button>';
+    balMNT.innerText="0";
+  }
 }
 function openAuth(m){ authModal.classList.remove("hidden"); switchAuth(m); }
 function closeAuth(){ authModal.classList.add("hidden"); }
@@ -579,16 +584,17 @@ async function doAuth(mode){
   STATE.user=d.user; localStorage.setItem("wp_user",JSON.stringify(d.user)); closeAuth(); renderTopUser();
 }
 function logout(){ STATE.user=null; localStorage.removeItem("wp_user"); toggleDrawer(false); renderTopUser(); }
-function copyTxt(t){ navigator.clipboard?.writeText(String(t)); alert("Хуулагдлаа: "+t); }
+function copyTxt(t){ if(navigator.clipboard) navigator.clipboard.writeText(String(t)); alert("Хуулагдлаа: "+t); }
 function goTab(tab){ ["home","tables","game","cash","tournaments","chat"].forEach(v=>document.getElementById("view-"+v).classList.toggle("hidden",v!==tab)); document.querySelectorAll(".nav-item").forEach(el=>el.classList.toggle("active",el.dataset.tab===tab)); if(tab==="cash") renderCashTabs(); }
 function toggleDrawer(s){ drawer.classList.toggle("hidden",!s); }
 function renderTables(){
   const q=(tSearch.value||"").toLowerCase(), grp=fGroup.value, cur=fCurrency.value;
-  tablesList.innerHTML=STATE.tables.filter(t=>(!q||t.name.toLowerCase().includes(q))&&(grp==="all"||t.group===grp)&&(cur==="all"||t.currency===cur)).map(t=>`
-    <div class="t-card ${t.theme||""}" onclick="enterTable('${t.id}',${t.hasPin})">
-      <div class="t-body"><b>${t.name}</b><br><small>Avg.Pot: ${Number(t.avgPot||0).toLocaleString()} • ${t.playersCount}/${t.maxPlayers}</small><br><div style="margin-top:5px">${(t.badges||[]).map(b=>`<span class="badge">${b}</span>`).join("")}</div></div>
-      <div class="t-right"><div>BLINDS</div><b>${t.sb.toLocaleString()}/${t.bb.toLocaleString()}</b><div style="margin-top:4px">BUY IN: ${t.buyIn}</div></div>
-    </div>`).join("");
+  tablesList.innerHTML=STATE.tables.filter(t=>(!q||t.name.toLowerCase().includes(q))&&(grp==="all"||t.group===grp)&&(cur==="all"||t.currency===cur)).map(function(t){
+    return '<div class="t-card ' + (t.theme||"") + '" onclick="enterTable(\\'' + t.id + '\\',' + t.hasPin + ')">'
+      + '<div class="t-body"><b>' + t.name + '</b><br><small>Avg.Pot: ' + Number(t.avgPot||0).toLocaleString() + ' • ' + t.playersCount + '/' + t.maxPlayers + '</small><br>'
+      + '<div style="margin-top:5px">' + (t.badges||[]).map(function(b){ return '<span class="badge">' + b + '</span>'; }).join("") + '</div></div>'
+      + '<div class="t-right"><div>BLINDS</div><b>' + t.sb.toLocaleString() + '/' + t.bb.toLocaleString() + '</b><div style="margin-top:4px">BUY IN: ' + t.buyIn + '</div></div></div>';
+  }).join("");
 }
 async function createTableModal(){
   const name=prompt("Ширээний нэр:",'6 card "НАЙЗУУД"'); if(!name) return;
@@ -605,43 +611,43 @@ async function enterTable(id,hasPin,presetPin=""){
   STATE.currentTable=id; goTab("game"); renderTable(d.table);
 }
 function renderTable(t){
-  gName.innerText=t.name; gMeta.innerText=`Hand #${t.handId} • ${t.mode.toUpperCase()}`; gPot.innerText=Number(t.pot||0).toLocaleString(); gStage.innerText=t.stage; gStakes.innerText=`Stakes: ${t.sb.toLocaleString()}/${t.bb.toLocaleString()}`;
+  gName.innerText=t.name; gMeta.innerText="Hand #" + t.handId + " • " + t.mode.toUpperCase(); gPot.innerText=Number(t.pot||0).toLocaleString(); gStage.innerText=t.stage; gStakes.innerText="Stakes: " + t.sb.toLocaleString() + "/" + t.bb.toLocaleString();
   gComm.innerHTML=(t.community||[]).map(cardHtml).join("");
-  seatsLayer.innerHTML=t.seats.map((s,i)=>{
+  seatsLayer.innerHTML=t.seats.map(function(s,i){
     const pos=SEAT_POS[i];
-    if(!s) return `<div class="seat" style="left:${pos.left};top:${pos.top}"><button class="seat-btn" onclick="sit(${i})">СУУХ</button></div>`;
-    return `<div class="seat" style="left:${pos.left};top:${pos.top}"><div class="seat-box"><div><b>${s.username}</b> ${i===t.dealerIdx?'<span style="background:#fff;color:#111;border-radius:50%;padding:0 4px">D</span>':''}</div><div>${Number(s.chips).toLocaleString()}</div><div class="cards">${(s.hand||[]).map(cardHtml).join("")}</div></div></div>`;
+    if(!s) return '<div class="seat" style="left:' + pos.left + ';top:' + pos.top + '"><button class="seat-btn" onclick="sit(' + i + ')">СУУХ</button></div>';
+    return '<div class="seat" style="left:' + pos.left + ';top:' + pos.top + '"><div class="seat-box"><div><b>' + s.username + '</b> ' + (i===t.dealerIdx?'<span style="background:#fff;color:#111;border-radius:50%;padding:0 4px">D</span>':'') + '</div><div>' + Number(s.chips).toLocaleString() + '</div><div class="cards">' + (s.hand||[]).map(cardHtml).join("") + '</div></div></div>';
   }).join("");
 }
-function cardHtml(c){ const red=c.includes("♥")||c.includes("♦"); return `<span class="card ${red?'red':''}">${c}</span>`; }
+function cardHtml(c){ const red=c.includes("♥")||c.includes("♦"); return '<span class="card ' + (red?'red':'') + '">' + c + '</span>'; }
 async function sit(seat){ const d=await (await fetch("/api/table/"+STATE.currentTable,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"sit",username:STATE.user.username,seat})})).json(); if(!d.ok) return alert(d.error); renderTable(d.table); refreshUser(); }
 async function tableCmd(action){ const d=await (await fetch("/api/table/"+STATE.currentTable,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,username:STATE.user.username})})).json(); if(!d.ok) return alert(d.error); renderTable(d.table); }
 async function playerMove(move){ const d=await (await fetch("/api/table/"+STATE.currentTable,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"player_action",move,amount:2000,username:STATE.user.username})})).json(); if(!d.ok) return alert(d.error); renderTable(d.table); refreshUser(); }
 function cashTab(name){ ["dep","crypto","hist","stat","adm"].forEach(k=>{ document.getElementById("tab-"+k).classList.toggle("active",k===name); document.getElementById("cash-"+k).classList.toggle("hidden",k!==name); }); renderCashTabs(); }
 function renderCashTabs(){
   const u=STATE.user, hist=(u&&u.history)||[];
-  document.getElementById("cash-hist").innerHTML=hist.length?hist.map(h=>`<div class="chat-msg"><b>+ ${h.type}</b> • ${Number(h.amount).toLocaleString()}₮<br><small>ID: ${h.id} • ${h.date} • ${h.status}</small></div>`).join(""):"Түүх хоосон.";
+  document.getElementById("cash-hist").innerHTML=hist.length?hist.map(function(h){ return '<div class="chat-msg"><b>+ ' + h.type + '</b> • ' + Number(h.amount).toLocaleString() + '₮<br><small>ID: ' + h.id + ' • ' + h.date + ' • ' + h.status + '</small></div>'; }).join(""):"Түүх хоосон.";
   const avail=u?Number(u.chips||0):0, inPlay=u?Number(u.inPlay||0):0;
-  document.getElementById("cash-stat").innerHTML=`<table style="width:100%;font-size:14px"><tr><th>Валют</th><th>Боломжит</th><th>Тоглож буй</th><th>Нийт</th></tr><tr><td>MNT</td><td>${avail.toLocaleString()}</td><td>${inPlay.toLocaleString()}</td><td>${(avail+inPlay).toLocaleString()}</td></tr></table>`;
+  document.getElementById("cash-stat").innerHTML='<table style="width:100%;font-size:14px"><tr><th>Валют</th><th>Боломжит</th><th>Тоглож буй</th><th>Нийт</th></tr><tr><td>MNT</td><td>' + avail.toLocaleString() + '</td><td>' + inPlay.toLocaleString() + '</td><td>' + (avail+inPlay).toLocaleString() + '</td></tr></table>';
 }
 async function sendDeposit(method){
   if(!STATE.user) return openAuth("login");
   const amount=Number(method==="CRYPTO"?cryAmt.value:depAmt.value);
   const d=await (await fetch("/api/deposit/request",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:STATE.user.username,amount,method})})).json();
-  depMsg.innerText=d.ok?`Хүсэлт илгээгдлээ (ID: ${d.request.id}). Админ батлахад чип орно.`:d.error;
+  depMsg.innerText=d.ok?"Хүсэлт илгээгдлээ (ID: " + d.request.id + "). Админ батлахад чип орно.":d.error;
   refreshUser();
 }
 async function loadAdmin(){
   const d=await (await fetch("/api/admin/deposits",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"list",adminPass:admPass.value})})).json();
   if(!d.ok) return alert(d.error);
-  admList.innerHTML=(d.pending||[]).map(p=>`<div class="chat-msg"><b>${p.username}</b> — ${Number(p.amount).toLocaleString()}₮ <small>(${p.date})</small><br><button class="btn btn-gold" onclick="approveDep('${p.id}','approve')">Батлах</button> <button class="btn btn-red" onclick="approveDep('${p.id}','reject')">Татгалзах</button></div>`).join("")||"Хүлээгдэж буй хүсэлт алга.";
+  admList.innerHTML=(d.pending||[]).map(function(p){ return '<div class="chat-msg"><b>' + p.username + '</b> — ' + Number(p.amount).toLocaleString() + '₮ <small>(' + p.date + ')</small><br><button class="btn btn-gold" onclick="approveDep(\\'' + p.id + '\\',\\'approve\\')">Батлах</button> <button class="btn btn-red" onclick="approveDep(\\'' + p.id + '\\',\\'reject\\')">Татгалзах</button></div>'; }).join("")||"Хүлээгдэж буй хүсэлт алга.";
 }
 async function approveDep(id,action){ const d=await (await fetch("/api/admin/deposits",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,id,adminPass:admPass.value})})).json(); if(d.ok){ loadAdmin(); refreshUser(); } }
 async function refreshUser(){ if(!STATE.user) return; const d=await (await fetch("/api/user/refresh",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:STATE.user.username})})).json(); if(d.user){ STATE.user=d.user; localStorage.setItem("wp_user",JSON.stringify(d.user)); renderTopUser(); renderCashTabs(); } }
-function renderTournaments(){ tourList.innerHTML=STATE.tournaments.map(t=>`<div class="t-card ${t.status==='БҮРТГЭЖ БАЙГАА'?'card-green':'card-dark'}"><div class="t-body"><b>${t.title}</b><br><small>${t.subtitle} • ${t.mode}</small></div><div class="t-right"><b>${t.fee}</b><br><small>🏆 ${t.prize}</small></div></div>`).join(""); }
-function renderChat(){ chatBox.innerHTML=STATE.chat.slice().reverse().map(m=>`<div class="chat-msg"><b>${m.from}:</b> ${m.text} <small style="opacity:.6">${m.time||""}</small></div>`).join(""); }
+function renderTournaments(){ tourList.innerHTML=STATE.tournaments.map(function(t){ return '<div class="t-card ' + (t.status==='БҮРТГЭЖ БАЙГАА'?'card-green':'card-dark') + '"><div class="t-body"><b>' + t.title + '</b><br><small>' + t.subtitle + ' • ' + t.mode + '</small></div><div class="t-right"><b>' + t.fee + '</b><br><small>🏆 ' + t.prize + '</small></div></div>'; }).join(""); }
+function renderChat(){ chatBox.innerHTML=STATE.chat.slice().reverse().map(function(m){ return '<div class="chat-msg"><b>' + m.from + ':</b> ' + m.text + ' <small style="opacity:.6">' + (m.time||"") + '</small></div>'; }).join(""); }
 async function sendChat(){ const text=chatInp.value.trim(); if(!text) return; const d=await (await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({from:STATE.user?STATE.user.username:"Зочин",text})})).json(); if(d.ok){ STATE.chat=d.chat; chatInp.value=""; renderChat(); } }
-setInterval(async()=>{ if(STATE.currentTable){ const d=await (await fetch("/api/table/"+STATE.currentTable,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"sync",username:STATE.user?STATE.user.username:""})})).json(); if(d.table) renderTable(d.table); } },2500);
+setInterval(async function(){ if(STATE.currentTable){ const d=await (await fetch("/api/table/"+STATE.currentTable,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"sync",username:STATE.user?STATE.user.username:""})})).json(); if(d.table) renderTable(d.table); } },2500);
 bootstrap();
 </script>
 </body>
