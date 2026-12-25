@@ -11,7 +11,15 @@ const BANK_INFO = {
 };
 
 const AUTO_DEAL_DELAY_MS = 4500;
+const TURN_TIMEOUT_MS = 18000;
 const BADBEAT_JACKPOT = 53180.32;
+
+const BOT_NAMES = [
+  "Orlogo242", "punch11", "Mantuu111", "poni", "Uugii0703",
+  "lerryxen", "Baganashdee", "Vjin9911", "Temuulen", "Nomin_E",
+  "Khulan88", "Batbold_M", "Saruul_7", "Tuvshin", "Zorigoo_99",
+  "Enkhjin_24", "Munkhbayar", "Anujin_K", "Boldoo88", "Suren_M"
+];
 
 const SEED_TABLES = [
   { id: "BAD209", name: '"БАДМААРАГ" $209', group: "holdem", mode: "texas", betType: "no-limit", currency: "MNT", maxPlayers: 9, sb: 2500, bb: 5000, buyIn: "75,000 / 750,000", theme: "card-dark", badges: ["NLH", "BJP", "MJP"], avgPot: 79030, pin: "" },
@@ -156,6 +164,38 @@ export default {
       return Response.json({ ok: true, username: user.username, chips: user.chips }, { headers: cors });
     }
 
+    if (url.pathname === "/api/admin/add_bot" && request.method === "POST") {
+      await ensureSeeded(env.POKER_DB);
+      const body = await request.json();
+      if (body.adminPass !== ADMIN_PASS) return jsonErr("Админ нууц үг буруу", cors);
+      const tableId = (body.tableId || "").trim().toUpperCase();
+      const table = await env.POKER_DB.get("table:" + tableId, "json");
+      if (!table) return jsonErr("Ширээ олдсонгүй", cors);
+      normalizeSeats9(table);
+
+      const freeIdx = table.seats.findIndex(s => !s);
+      if (freeIdx === -1) return jsonErr("Ширээ дүүрсэн байна", cors);
+
+      const chosenName = pickBotName(table.seats, freeIdx);
+      const buyInChips = Math.max(table.sb * 80, Number(body.chips) || table.sb * 80);
+      table.seats[freeIdx] = {
+        username: chosenName,
+        chips: buyInChips,
+        hand: [],
+        bet: 0,
+        folded: false,
+        isBot: true,
+        lastMove: "",
+        stars: 2 + (freeIdx % 5),
+        title: "PRO"
+      };
+      if (table.stage === "waiting") maybeAutoDeal(table);
+      advanceBotTurns(table);
+      armTurnTimer(table);
+      await env.POKER_DB.put("table:" + tableId, JSON.stringify(table));
+      return Response.json({ ok: true, tableId, seat: freeIdx, name: chosenName }, { headers: cors });
+    }
+
     if (url.pathname === "/api/tables" && request.method === "POST") {
       await ensureSeeded(env.POKER_DB);
       const body = await request.json();
@@ -177,7 +217,7 @@ export default {
         badges: mode === "omaha6" ? ["6 O"] : (mode === "omaha" ? ["PLO", "BJP"] : ["NLH", "BJP"]),
         avgPot: 0,
         pin: (body.pin || "").trim(),
-        dealerIdx: 0, pot: 0, community: [], deck: [], stage: "waiting", turnIdx: 0, autoDealAt: 0,
+        dealerIdx: 0, pot: 0, community: [], deck: [], stage: "waiting", turnIdx: 0, autoDealAt: 0, turnExpiresAt: 0,
         actedMask: Array(9).fill(false),
         lastAction: "",
         handId: Math.floor(80000000 + Math.random() * 9000000),
@@ -191,12 +231,7 @@ export default {
       const id = url.pathname.split("/").pop().toUpperCase();
       const table = await env.POKER_DB.get("table:" + id, "json");
       if (!table) return jsonErr("Ширээ олдсонгүй", cors);
-      if (!Array.isArray(table.seats) || table.seats.length < 9) {
-        const old = table.seats || [];
-        table.seats = Array(9).fill(null);
-        for (let i = 0; i < Math.min(old.length, 9); i++) table.seats[i] = old[i];
-      }
-      table.maxPlayers = 9;
+      normalizeSeats9(table);
 
       const body = await request.json();
       const username = (body.username || "Тоглогч").trim();
@@ -207,8 +242,15 @@ export default {
         if (table.pin && table.pin !== (body.pin || "").trim()) return jsonErr("PIN код буруу", cors);
         if (maybeAutoDeal(table)) {
           advanceBotTurns(table);
+          armTurnTimer(table);
+          dirty = true;
+        } else if (checkTurnTimeout(table)) {
           dirty = true;
         } else if (advanceBotTurns(table)) {
+          armTurnTimer(table);
+          dirty = true;
+        } else if (table.stage !== "waiting" && table.stage !== "showdown" && !table.turnExpiresAt) {
+          armTurnTimer(table);
           dirty = true;
         }
       }
@@ -233,11 +275,12 @@ export default {
           folded: false,
           isBot: false,
           lastMove: "",
-          stars: user.stars || (username.toLowerCase() === "purwee123" ? 6 : 3),
-          title: username.toLowerCase() === "purwee123" ? "VIP" : (user.title || "PRO")
+          stars: user.stars || 3,
+          title: user.title || "PRO"
         };
         if (table.stage === "waiting") maybeAutoDeal(table);
         advanceBotTurns(table);
+        armTurnTimer(table);
         dirty = true;
       }
 
@@ -259,29 +302,10 @@ export default {
           table.pot = 0;
           table.community = [];
           table.autoDealAt = 0;
+          table.turnExpiresAt = 0;
+        } else {
+          armTurnTimer(table);
         }
-        dirty = true;
-      }
-
-      if (body.action === "add_bot") {
-        if (username.toLowerCase() !== "purwee123" && body.adminPass !== ADMIN_PASS) {
-          return jsonErr("Зөвхөн админ бот нэмэх эрхтэй", cors);
-        }
-        const freeIdx = table.seats.findIndex(s => !s);
-        if (freeIdx === -1) return jsonErr("Ширээ дүүрсэн", cors);
-        table.seats[freeIdx] = {
-          username: "Бот_" + (freeIdx + 1),
-          chips: table.sb * 80,
-          hand: [],
-          bet: 0,
-          folded: false,
-          isBot: true,
-          lastMove: "",
-          stars: 2 + (freeIdx % 4),
-          title: "BOT"
-        };
-        if (table.stage === "waiting") maybeAutoDeal(table);
-        advanceBotTurns(table);
         dirty = true;
       }
 
@@ -297,6 +321,7 @@ export default {
         applyMoveToSeat(table, idx, move, body.amount);
         stepTurnOrStage(table);
         advanceBotTurns(table);
+        armTurnTimer(table);
         dirty = true;
       }
 
@@ -328,12 +353,28 @@ function genId() { return String(Math.floor(10000000 + Math.random() * 89999999)
 function nowLabel() { const d = new Date(); return (d.getMonth() + 1) + "-р сарын " + d.getDate() + " " + d.toTimeString().slice(0, 5); }
 function sanitizeUser(u) { const { password, ...rest } = u; return rest; }
 
+function normalizeSeats9(table) {
+  if (!Array.isArray(table.seats) || table.seats.length < 9) {
+    const old = table.seats || [];
+    table.seats = Array(9).fill(null);
+    for (let i = 0; i < Math.min(old.length, 9); i++) table.seats[i] = old[i];
+  }
+  table.maxPlayers = 9;
+}
+
+function pickBotName(seats, fallbackIdx) {
+  const used = new Set((seats || []).filter(Boolean).map(s => (s.username || "").toLowerCase()));
+  const pool = BOT_NAMES.filter(n => !used.has(n.toLowerCase()));
+  if (pool.length > 0) return pool[Math.floor(Math.random() * pool.length)];
+  return "Player_" + (fallbackIdx + 1) + "_" + Math.floor(10 + Math.random() * 89);
+}
+
 async function ensureSeeded(kv) {
   const existing = await kv.list({ prefix: "table:" });
   if (existing.keys.length === 0) {
     for (const t of SEED_TABLES) {
       await kv.put("table:" + t.id, JSON.stringify({
-        ...t, dealerIdx: 0, pot: 0, community: [], deck: [], stage: "waiting", turnIdx: 0, autoDealAt: 0,
+        ...t, dealerIdx: 0, pot: 0, community: [], deck: [], stage: "waiting", turnIdx: 0, autoDealAt: 0, turnExpiresAt: 0,
         actedMask: Array(9).fill(false), lastAction: "",
         handId: Math.floor(80000000 + Math.random() * 9000000), seats: Array(9).fill(null)
       }));
@@ -420,6 +461,7 @@ function dealHand(table) {
   table.pot = 0;
   table.stage = "preflop";
   table.autoDealAt = 0;
+  table.turnExpiresAt = 0;
   table.actedMask = Array(9).fill(false);
   table.lastAction = "Шинэ гар эхэллээ";
   table.dealerIdx = nextOccupied(table.seats, table.dealerIdx || 0);
@@ -442,7 +484,7 @@ function dealHand(table) {
 function maybeAutoDeal(table) {
   const active = table.seats.filter(s => s && s.chips > 0);
   if (active.length < 2) {
-    if (table.stage === "showdown") { table.stage = "waiting"; table.autoDealAt = 0; return true; }
+    if (table.stage === "showdown") { table.stage = "waiting"; table.autoDealAt = 0; table.turnExpiresAt = 0; return true; }
     return false;
   }
   if (table.stage === "waiting" || (table.stage === "showdown" && (!table.autoDealAt || Date.now() >= table.autoDealAt))) {
@@ -450,6 +492,33 @@ function maybeAutoDeal(table) {
     return true;
   }
   return false;
+}
+
+function armTurnTimer(table) {
+  if (!table || table.stage === "waiting" || table.stage === "showdown") {
+    table.turnExpiresAt = 0;
+    return;
+  }
+  const seat = table.seats[table.turnIdx];
+  table.turnExpiresAt = (seat && !seat.isBot) ? (Date.now() + TURN_TIMEOUT_MS) : 0;
+}
+
+function checkTurnTimeout(table) {
+  if (!table || table.stage === "waiting" || table.stage === "showdown") return false;
+  if (!table.turnExpiresAt || Date.now() < table.turnExpiresAt) return false;
+  const idx = table.turnIdx;
+  const seat = table.seats[idx];
+  if (!seat || seat.folded || seat.isBot) {
+    table.turnExpiresAt = 0;
+    return false;
+  }
+  const toCall = Math.max(0, getMaxBet(table) - (Number(seat.bet) || 0));
+  applyMoveToSeat(table, idx, toCall === 0 ? "call" : "fold", 0);
+  table.lastAction = seat.username + (toCall === 0 ? " Check (хугацаа)" : " Fold (хугацаа)");
+  stepTurnOrStage(table);
+  advanceBotTurns(table);
+  armTurnTimer(table);
+  return true;
 }
 
 function applyMoveToSeat(table, idx, move, raiseAmount) {
@@ -479,7 +548,7 @@ function stepTurnOrStage(table) {
   if (alive.length === 1) {
     alive[0].chips += table.pot;
     table.lastAction = alive[0].username + " потыг авлаа (" + table.pot.toLocaleString() + ")";
-    table.pot = 0; table.stage = "showdown"; table.autoDealAt = Date.now() + AUTO_DEAL_DELAY_MS; return;
+    table.pot = 0; table.stage = "showdown"; table.autoDealAt = Date.now() + AUTO_DEAL_DELAY_MS; table.turnExpiresAt = 0; return;
   }
   if (!isRoundComplete(table)) {
     const nextIdx = nextSeatIdx(table.seats, table.turnIdx ?? table.dealerIdx ?? 0);
@@ -495,7 +564,7 @@ function stepTurnOrStage(table) {
     const winner = alive[Math.floor(Math.random() * alive.length)];
     winner.chips += table.pot;
     table.lastAction = winner.username + " хожлоо (" + table.pot.toLocaleString() + ")";
-    table.pot = 0; table.autoDealAt = Date.now() + AUTO_DEAL_DELAY_MS; return;
+    table.pot = 0; table.autoDealAt = Date.now() + AUTO_DEAL_DELAY_MS; table.turnExpiresAt = 0; return;
   }
   const firstToAct = nextSeatIdx(table.seats, table.dealerIdx ?? 0);
   if (firstToAct !== -1) table.turnIdx = firstToAct;
@@ -531,7 +600,14 @@ function sanitizeTable(table, viewer) {
   return {
     ...table, deck: undefined, serverNow: Date.now(), badbeat: BADBEAT_JACKPOT,
     seats: table.seats.map(s => !s ? null : {
-      ...s, hand: (s.username === viewer || table.stage === "showdown") ? s.hand : s.hand.map(() => "🂠")
+      username: s.username,
+      chips: s.chips,
+      bet: s.bet,
+      folded: s.folded,
+      lastMove: s.lastMove,
+      stars: s.stars,
+      title: s.title,
+      hand: (s.username === viewer || table.stage === "showdown") ? s.hand : s.hand.map(() => "🂠")
     })
   };
 }
@@ -545,7 +621,7 @@ const ADMIN_HTML = `<!doctype html>
 <style>
   body { margin:0; font-family:system-ui,sans-serif; background:#141221; color:#fff; padding:16px; }
   .box { max-width:520px; margin:0 auto; background:#221f36; padding:16px; border-radius:12px; margin-bottom:14px; }
-  input { width:100%; padding:11px; border-radius:8px; border:1px solid #3f3b5c; background:#141221; color:#fff; margin:8px 0; box-sizing:border-box; }
+  input, select { width:100%; padding:11px; border-radius:8px; border:1px solid #3f3b5c; background:#141221; color:#fff; margin:8px 0; box-sizing:border-box; }
   .btn { border:none; border-radius:8px; padding:10px 14px; font-weight:700; cursor:pointer; color:#fff; }
   .btn-red { background:#c62828; }
   .btn-gold { background:#e5b222; color:#111; }
@@ -566,6 +642,20 @@ const ADMIN_HTML = `<!doctype html>
   <button class="btn btn-gold" style="width:100%" onclick="sendTransfer()">ШИЛЖҮҮЛЭХ</button>
   <div id="tMsg" style="margin-top:8px;font-size:13px;color:#9ef0b8"></div>
 </div>
+<div class="box">
+  <h3 style="margin:0 0 8px">Ширээнд тоглогч суулгах</h3>
+  <select id="bTable">
+    <option value="HASH210">6 card "ХАШ" $210 (HASH210)</option>
+    <option value="OMA200">ОМАХА "БАДМААРАГ" $200 (OMA200)</option>
+    <option value="BAD209">"БАДМААРАГ" $209 (BAD209)</option>
+    <option value="SUVD101">6 Card "СУВД" $101 (SUVD101)</option>
+    <option value="SHUR101">"ШҮР" $101 (SHUR101)</option>
+    <option value="OCHIR100">ОМАХА "ОЧИР-ЭРДЭНЭ" $100 (OCHIR100)</option>
+  </select>
+  <input id="bChips" type="number" placeholder="Эхлэх чип (хоосон бол автоматаар)">
+  <button class="btn btn-red" style="width:100%" onclick="addAdminBot()">ШИРЭЭНД СУУЛГАХ</button>
+  <div id="bMsg" style="margin-top:8px;font-size:13px;color:#9ef0b8"></div>
+</div>
 <script>
 async function loadReq() {
   const res = await fetch("/api/admin/deposits", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({action:"list",adminPass:pass.value}) });
@@ -579,6 +669,10 @@ async function act(id, action) {
 async function sendTransfer() {
   const res = await fetch("/api/admin/transfer", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({adminPass:pass.value,username:tUser.value,amount:Number(tAmt.value)}) });
   const d = await res.json(); tMsg.innerText = d.ok ? (d.username + " хэрэглэгчийн үлдэгдэл " + Number(d.chips).toLocaleString() + "₮ боллоо.") : d.error;
+}
+async function addAdminBot() {
+  const res = await fetch("/api/admin/add_bot", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({adminPass:pass.value,tableId:bTable.value,chips:Number(bChips.value)||0}) });
+  const d = await res.json(); bMsg.innerText = d.ok ? (d.name + " нэртэй тоглогч " + d.tableId + " ширээний #" + (d.seat+1) + " суудалд суулаа.") : d.error;
 }
 </script>
 </body>
@@ -615,7 +709,7 @@ const HTML = `<!doctype html>
   .table-top { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px; gap:8px; }
   .icon-btn { width:34px; height:34px; border-radius:8px; border:1px solid #443f66; background:#232036; color:#fff; font-weight:800; cursor:pointer; }
   .drop-menu { background:#2a263f; border:1px solid #524b7a; border-radius:12px; padding:10px; margin-bottom:8px; }
-  .drop-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .drop-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
 
   .felt { position:relative; margin:12px auto; width:100%; max-width:420px; height:570px; border-radius:210px; background:radial-gradient(circle,#2f8a4b,#174b29); border:10px solid #d4a62a; box-shadow:0 0 0 5px #1a1829 inset; padding:16px; }
   .center-hud { position:absolute; top:198px; left:50%; transform:translateX(-50%); text-align:center; width:92%; }
@@ -742,7 +836,6 @@ const HTML = `<!doctype html>
       <button class="btn btn-red" onclick="tableCmd('stand_up');toggleTableMenu(false)">Суудлаас босох</button>
       <button class="btn btn-blue" onclick="goTab('tables');toggleTableMenu(false)">Гарах / Лобби</button>
       <button class="btn btn-gold" onclick="goTab('cash');toggleTableMenu(false)">Мөнгө нэмэх</button>
-      <button id="addBotBtn" class="btn btn-blue hidden" onclick="tableCmd('add_bot')">+ Бот нэмэх</button>
     </div>
   </div>
 
@@ -895,8 +988,6 @@ async function enterTable(id,hasPin,presetPin=""){
 function renderTable(t){
   STATE.currentTableObj=t;
   if(t.serverNow) STATE.clockOffset = t.serverNow - Date.now();
-  const isAdmin = STATE.user && STATE.user.username.toLowerCase() === "purwee123";
-  addBotBtn.classList.toggle("hidden", !isAdmin);
 
   gName.innerText=t.name;
   gMeta.innerText="Hand #" + t.handId;
@@ -934,9 +1025,21 @@ function renderTable(t){
 }
 function updateCountdownText(){
   const t = STATE.currentTableObj;
-  if(!t || t.stage !== "showdown" || !t.autoDealAt){ gTimer.innerText=""; return; }
-  const leftSec = Math.max(0, Math.ceil((t.autoDealAt - (Date.now() + STATE.clockOffset)) / 1000));
-  gTimer.innerText = leftSec > 0 ? ("Дараагийн гар " + leftSec + "с...") : "Шинэ гар тарааж байна...";
+  if(!t){ gTimer.innerText=""; return; }
+  const now = Date.now() + STATE.clockOffset;
+  if(t.stage === "showdown" && t.autoDealAt){
+    const leftSec = Math.max(0, Math.ceil((t.autoDealAt - now) / 1000));
+    gTimer.innerText = leftSec > 0 ? ("Дараагийн гар " + leftSec + "с...") : "Шинэ гар тарааж байна...";
+    return;
+  }
+  if(t.stage !== "waiting" && t.turnExpiresAt){
+    const leftSec = Math.max(0, Math.ceil((t.turnExpiresAt - now) / 1000));
+    const turnSeat = (t.seats || [])[t.turnIdx];
+    const isMine = STATE.user && turnSeat && turnSeat.username === STATE.user.username;
+    gTimer.innerText = isMine ? ("Таны ээлж: " + leftSec + "с (дуусахад автоматаар хаягдана)") : ("Ээлж: " + leftSec + "с");
+    return;
+  }
+  gTimer.innerText="";
 }
 function cardHtml(c){
   if(c==="🂠") return '<span class="card-back"></span>';
