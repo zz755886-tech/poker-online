@@ -645,8 +645,8 @@ const ADMIN_HTML = `<!doctype html>
 <div class="box">
   <h3 style="margin:0 0 8px">Ширээнд тоглогч суулгах</h3>
   <select id="bTable">
-    <option value="HASH210">6 card "ХАШ" $210 (HASH210)</option>
     <option value="OMA200">ОМАХА "БАДМААРАГ" $200 (OMA200)</option>
+    <option value="HASH210">6 card "ХАШ" $210 (HASH210)</option>
     <option value="BAD209">"БАДМААРАГ" $209 (BAD209)</option>
     <option value="SUVD101">6 Card "СУВД" $101 (SUVD101)</option>
     <option value="SHUR101">"ШҮР" $101 (SHUR101)</option>
@@ -685,7 +685,7 @@ const HTML = `<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>WIN PEARL — Omaha & Texas</title>
 <style>
-  :root { --bg:#161426; --card:#252238; --red:#c62828; --blue:#3d448f; --gold:#e5b222; }
+  :root { --bg:#191729; --card:#252238; --red:#c62828; --blue:#3d448f; --gold:#e5b222; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:#fff; padding-bottom:84px; }
   .topbar { display:flex; justify-content:space-between; align-items:center; padding:10px 12px; background:#1f1c33; border-bottom:1px solid #353054; }
@@ -706,37 +706,63 @@ const HTML = `<!doctype html>
   .t-right { background:rgba(0,0,0,.28); padding:10px; text-align:center; min-width:125px; font-size:12px; color:#fff; }
   .badge { display:inline-block; font-size:10px; padding:2px 5px; border:1px solid rgba(255,255,255,.45); border-radius:4px; margin-right:4px; }
 
-  .table-top { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px; gap:8px; }
-  .icon-btn { width:34px; height:34px; border-radius:8px; border:1px solid #443f66; background:#232036; color:#fff; font-weight:800; cursor:pointer; }
-  .drop-menu { background:#2a263f; border:1px solid #524b7a; border-radius:12px; padding:10px; margin-bottom:8px; }
+  /* 25958_5 ширээний дээд цэс */
+  .g-topbar { display:flex; justify-content:space-between; align-items:center; padding:6px 4px 2px; gap:8px; }
+  .g-top-left { display:flex; align-items:center; gap:10px; }
+  .g-top-right { display:flex; align-items:center; gap:10px; }
+  .g-icon { background:none; border:none; color:#fff; font-size:21px; line-height:1; cursor:pointer; padding:4px; }
+  .g-pill-btn { width:64px; height:32px; border-radius:16px; border:2.5px solid #fff; background:transparent; cursor:pointer; }
+  .g-plus { width:32px; height:32px; border-radius:50%; border:2.5px solid #fff; background:transparent; color:#fff; font-size:20px; font-weight:700; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+  .g-bb-box { text-align:right; line-height:1.15; }
+  .g-bb-lbl { font-size:11px; font-weight:800; letter-spacing:.5px; color:#fff; }
+  .g-bb-val { font-size:13px; font-weight:700; color:#e6e3f5; }
+  .g-hand-id { font-size:12px; color:#c8c4dc; padding:0 6px 4px; }
+  .drop-menu { background:#2a263f; border:1px solid #524b7a; border-radius:12px; padding:10px; margin:6px 0; }
   .drop-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
 
-  .felt { position:relative; margin:12px auto; width:100%; max-width:420px; height:570px; border-radius:210px; background:radial-gradient(circle,#2f8a4b,#174b29); border:10px solid #d4a62a; box-shadow:0 0 0 5px #1a1829 inset; padding:16px; }
-  .center-hud { position:absolute; top:198px; left:50%; transform:translateX(-50%); text-align:center; width:92%; }
-  .pot-pill { background:rgba(0,0,0,.48); display:inline-block; padding:4px 12px; border-radius:12px; font-size:12px; }
-  .chip-badge { display:inline-flex; align-items:center; gap:5px; margin-top:7px; padding:3px 10px; border-radius:999px; background:#b71c1c; border:2px dashed #ffd54f; font-weight:800; font-size:12px; box-shadow:0 3px 8px rgba(0,0,0,.45); }
-
-  .seat { position:absolute; width:104px; text-align:center; transform:translate(-50%,-50%); font-size:10px; }
-  .seat-btn { width:58px; height:58px; border-radius:50%; border:2px solid #8a85a8; background:rgba(44,40,66,.92); color:#fff; font-weight:700; font-size:10px; cursor:pointer; }
-  .seat-box { position:relative; background:rgba(16,15,28,.92); border-radius:10px; padding:5px; border:1px solid #d4a62a; }
-  .seat-box.turn { border-color:#4ef08a; box-shadow:0 0 12px rgba(78,240,138,.8); }
-  .stars { color:#ff6b6b; font-size:9px; letter-spacing:-1px; line-height:1.1; }
-  .move-tag { display:inline-block; font-size:9px; font-weight:800; padding:1px 5px; border-radius:4px; margin-top:2px; background:#3d448f; color:#fff; }
-  .move-tag.fold { background:#616161; }
-  .move-tag.check { background:#2e7d32; }
-  .move-tag.raise { background:#c62828; }
-  .dealer-chip { position:absolute; right:-6px; bottom:-6px; width:18px; height:18px; border-radius:50%; background:#fff; color:#111; font-weight:900; font-size:10px; display:flex; align-items:center; justify-content:center; border:1.5px solid #111; }
-
-  .hand-fan { display:flex; justify-content:center; align-items:center; margin-top:3px; height:24px; }
-  .card-back { width:16px; height:22px; border-radius:3px; background:linear-gradient(135deg,#2c4c9c,#1a2e63); border:1.2px solid #fff; margin-left:-8px; box-shadow:0 2px 4px rgba(0,0,0,.5); }
-  .card-back:first-child { margin-left:0; }
-  .cards { display:flex; justify-content:center; gap:2px; flex-wrap:wrap; max-width:96px; margin:3px auto 0; }
-  .comm-cards { display:flex; justify-content:center; gap:4px; margin-top:7px; flex-wrap:nowrap; }
-  .card { background:#fff; color:#111; border-radius:4px; padding:1px 3px; font-weight:800; font-size:9px; line-height:1.2; }
-  .comm-cards .card { font-size:15px; padding:6px 6px; min-width:34px; border-radius:6px; box-shadow:0 3px 6px rgba(0,0,0,.45); }
+  /* 25958_5 зууван ширээ */
+  .felt { position:relative; margin:14px auto 10px; width:100%; max-width:410px; height:565px; border-radius:205px; background:radial-gradient(circle at 50% 45%,#328f4e,#184f2c); border:11px solid #d4a62a; box-shadow:0 0 0 5px #191729 inset; padding:16px; }
+  .center-hud { position:absolute; top:205px; left:50%; transform:translateX(-50%); text-align:center; width:96%; pointer-events:none; }
+  .pot-pill { background:rgba(0,0,0,.45); display:inline-block; padding:4px 12px; border-radius:10px; font-size:12px; color:#e8f5e9; }
+  .comm-cards { display:flex; justify-content:center; gap:4px; margin-top:10px; flex-wrap:nowrap; }
+  .comm-cards .card { position:relative; background:#fff; color:#111; border-radius:7px; width:56px; height:78px; padding:4px 6px; font-weight:900; box-shadow:0 4px 10px rgba(0,0,0,.45); display:flex; flex-direction:column; justify-content:space-between; }
+  .comm-cards .card .c-top { font-size:17px; line-height:1; text-align:left; }
+  .comm-cards .card .c-suit { font-size:32px; line-height:1; text-align:center; margin-top:-4px; }
   .card.red { color:#c62828; }
 
-  .corner-btn { position:fixed; bottom:66px; z-index:25; width:40px; height:34px; border-radius:8px; border:none; font-weight:800; cursor:pointer; color:#fff; }
+  .chip-stack-wrap { display:flex; justify-content:center; align-items:center; gap:6px; margin-top:14px; }
+  .chip-disc { position:relative; width:28px; height:28px; border-radius:50%; background:radial-gradient(circle,#e53935 55%,#b71c1c 100%); border:3px dashed #fff; box-shadow:0 3px 6px rgba(0,0,0,.5); display:inline-flex; align-items:center; justify-content:center; font-size:10px; font-weight:900; color:#fff; }
+  .chip-amt-txt { font-size:12px; font-weight:800; color:#fff; text-shadow:0 1px 3px #000; }
+
+  .t-title-main { font-size:14px; font-weight:800; color:#ff9e64; margin-top:6px; letter-spacing:.3px; }
+  .t-title-sub { font-size:13px; font-weight:600; color:#a5d6a7; margin-top:2px; }
+  .t-stakes { font-size:13px; color:#d7e8dc; margin-top:2px; }
+  .t-timer { font-size:11px; color:#ffd54f; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  /* Суудлууд (25958_5 хэв маяг) */
+  .seat { position:absolute; width:108px; text-align:center; transform:translate(-50%,-50%); font-size:10px; }
+  .seat-btn { width:64px; height:64px; border-radius:50%; border:2px solid #8d87ab; background:rgba(66,61,94,.78); color:#e4e2f0; font-weight:700; font-size:11px; cursor:pointer; }
+  .seat-card { position:relative; background:rgba(20,18,32,.92); border-radius:10px; padding:5px 6px; border:1px solid #484266; }
+  .seat-card.turn { border-color:#4ef08a; box-shadow:0 0 12px rgba(78,240,138,.85); }
+  .avatar-wrap { position:relative; width:46px; height:46px; margin:0 auto 3px; }
+  .avatar-circle { width:46px; height:46px; border-radius:50%; background:linear-gradient(135deg,#3d448f,#1f1c33); border:2px solid #9fa8da; display:flex; align-items:center; justify-content:center; font-size:16px; font-weight:900; color:#fff; }
+  .fold-overlay { position:absolute; inset:0; border-radius:50%; background:rgba(0,0,0,.62); color:#eee; font-size:10px; font-weight:800; display:flex; align-items:center; justify-content:center; }
+  .hand-stack { position:absolute; left:-18px; top:4px; display:flex; }
+  .mini-back { width:13px; height:22px; border-radius:2px; background:linear-gradient(135deg,#3f51b5,#1a237e); border:1px solid #cfd8dc; margin-left:-7px; }
+  .dealer-chip { position:absolute; right:-4px; bottom:-2px; width:19px; height:19px; border-radius:50%; background:#fff; color:#111; font-weight:900; font-size:11px; display:flex; align-items:center; justify-content:center; border:1.5px solid #222; }
+  .seat-name { font-size:11px; font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .seat-chips { font-size:11px; color:#d0cde0; }
+  .stars { color:#ff6b6b; font-size:9px; letter-spacing:-1px; line-height:1; margin-top:1px; }
+  .cards { display:flex; justify-content:center; gap:2px; flex-wrap:wrap; max-width:96px; margin:3px auto 0; }
+  .card.mini { background:#fff; color:#111; border-radius:3px; padding:1px 3px; font-weight:800; font-size:9px; }
+
+  /* Доод булангийн товчнууд & нүүдэл */
+  .action-bar { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:6px; }
+  .corner-btn { position:fixed; bottom:66px; z-index:25; width:44px; height:36px; border-radius:8px; border:none; font-weight:800; cursor:pointer; color:#fff; font-size:16px; }
+  .doc-badge { position:relative; }
+  .doc-count { position:absolute; top:-6px; right:-6px; background:#3d448f; color:#fff; font-size:10px; font-weight:800; padding:1px 4px; border-radius:6px; }
+  .sit-hint { text-align:center; color:#c8c4dc; font-size:13px; line-height:1.35; margin:14px 0 6px; }
+
   .tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; background:#141221; padding:6px; border-radius:10px; margin-bottom:10px; }
   .tab { padding:8px 4px; text-align:center; border-radius:8px; font-size:11px; font-weight:700; cursor:pointer; background:#26233b; }
   .tab.active { background:var(--gold); color:#111; }
@@ -754,7 +780,7 @@ const HTML = `<!doctype html>
 </style>
 </head>
 <body>
-<div class="topbar">
+<div class="topbar" id="mainTopbar">
   <div><div class="brand">WIN<br>PEARL</div><small style="color:#9ef0b8">● 98 &nbsp; ◉ 156</small></div>
   <div id="topUserBox"><button class="btn btn-red" onclick="openAuth('login')">НЭВТРЭХ</button></div>
 </div>
@@ -817,52 +843,59 @@ const HTML = `<!doctype html>
 </div>
 
 <div id="view-game" class="wrap hidden">
-  <div class="table-top">
-    <div>
-      <small id="gMeta">Hand #89099264</small><br>
-      <b id="gName" style="font-size:13px">Ширээ</b>
+  <div class="g-topbar">
+    <div class="g-top-left">
+      <button class="g-icon" title="Лобби" onclick="goTab('tables')">⌂</button>
+      <button class="g-pill-btn" title="Ширээ сэлгэх" onclick="goTab('tables')"></button>
+      <button class="g-plus" title="Шинэ ширээ" onclick="createTableModal()">+</button>
     </div>
-    <div style="display:flex;gap:6px;align-items:center">
-      <div style="text-align:right;margin-right:4px">
-        <div style="font-size:10px;color:#ffd54f;font-weight:800">BADBEAT</div>
-        <div id="gBadbeat" style="font-size:12px;font-weight:700">53,180.32</div>
+    <div class="g-top-right">
+      <button class="g-icon" title="Мэдээлэл" onclick="alert(gName.innerText + '\\n' + gStakes.innerText)">ⓘ</button>
+      <button class="g-icon" title="Касс" onclick="goTab('cash')">⚙</button>
+      <button class="g-icon" title="Цэс" onclick="toggleTableMenu()">☰</button>
+      <div class="g-bb-box">
+        <div class="g-bb-lbl">BADBEAT</div>
+        <div class="g-bb-val" id="gBadbeat">53,180.32</div>
       </div>
-      <button class="icon-btn" onclick="toggleTableMenu()">☰</button>
     </div>
   </div>
+  <div class="g-hand-id" id="gMeta">Hand #89099264</div>
 
   <div id="tableMenu" class="drop-menu hidden">
     <div class="drop-grid">
       <button class="btn btn-red" onclick="tableCmd('stand_up');toggleTableMenu(false)">Суудлаас босох</button>
-      <button class="btn btn-blue" onclick="goTab('tables');toggleTableMenu(false)">Гарах / Лобби</button>
-      <button class="btn btn-gold" onclick="goTab('cash');toggleTableMenu(false)">Мөнгө нэмэх</button>
+      <button class="btn btn-blue" onclick="goTab('tables');toggleTableMenu(false)">Лобби</button>
+      <button class="btn btn-gold" onclick="goTab('cash');toggleTableMenu(false)">Касс</button>
     </div>
   </div>
 
   <div class="felt">
     <div class="center-hud">
-      <div class="pot-pill">Пот: <b id="gPot">0</b> • <span id="gStage">waiting</span></div>
+      <div class="pot-pill">Пот: <b id="gPot">10,000</b></div>
       <div class="comm-cards" id="gComm"></div>
-      <div class="chip-badge">◉ <span id="gChipPot">0</span></div>
-      <div style="font-size:12px;color:#ffd54f;font-weight:700;margin-top:6px" id="gTitleLine"></div>
-      <div style="font-size:11px;opacity:.92" id="gStakes"></div>
-      <div style="font-size:11px;color:#9ef0b8;margin-top:3px" id="gLastAct"></div>
-      <div style="font-size:11px;color:#fff" id="gTimer"></div>
+      <div class="chip-stack-wrap">
+        <span class="chip-disc"></span>
+        <span class="chip-disc" style="margin-left:-14px"></span>
+        <span class="chip-amt-txt" id="gChipPot">7.5K / 10K</span>
+      </div>
+      <div class="t-title-main" id="gName">🔥 ОМАХА "БАДМААРАГ" $200</div>
+      <div class="t-title-sub" id="gTitleLine">Омаха Пот лимит</div>
+      <div class="t-stakes" id="gStakes">Stakes: 2,500/5,000</div>
+      <div class="t-timer" id="gTimer"></div>
     </div>
     <div id="seatsLayer"></div>
   </div>
 
-  <div class="panel">
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
-      <button class="btn btn-blue" onclick="playerMove('fold')">Fold</button>
-      <button class="btn btn-blue" onclick="playerMove('call')">Call / Check</button>
-      <button class="btn btn-red" onclick="playerMove('raise')">Raise</button>
-    </div>
-    <div style="font-size:11px;opacity:.75;text-align:center;margin-top:8px">СУУХ гэсэн дээр дарж сууна уу</div>
+  <div class="action-bar">
+    <button class="btn btn-blue" onclick="playerMove('fold')">Fold</button>
+    <button class="btn btn-blue" onclick="playerMove('call')">Call / Check</button>
+    <button class="btn btn-red" onclick="playerMove('raise')">Raise</button>
   </div>
+  <div class="sit-hint">СУУХ гэсэн дээр<br>дарж сууна уу</div>
 
-  <button class="corner-btn" style="left:12px;background:#c62828" onclick="goTab('chat')">💬</button>
-  <button class="corner-btn" style="right:12px;background:#3d448f" onclick="toggleTableMenu()">✓</button>
+  <button class="corner-btn" style="left:12px;bottom:112px;background:#c62828" onclick="goTab('chat')">💬</button>
+  <button class="corner-btn doc-badge" style="left:12px;bottom:66px;background:#3d448f" onclick="goTab('cash')">📄<span class="doc-count">2</span></button>
+  <button class="corner-btn" style="right:12px;bottom:66px;background:#3d448f" onclick="toggleTableMenu()">✓</button>
 </div>
 
 <div id="view-cash" class="wrap hidden">
@@ -924,9 +957,9 @@ const HTML = `<!doctype html>
 <script>
 let STATE = { user:null, tables:[], chat:[], tournaments:[], currentTable:null, currentTableObj:null, bank:null, clockOffset:0 };
 const SEAT_POS = [
-  {left:"50%",top:"92%"}, {left:"22%",top:"83%"}, {left:"10%",top:"58%"},
-  {left:"14%",top:"29%"}, {left:"34%",top:"11%"}, {left:"66%",top:"11%"},
-  {left:"86%",top:"29%"}, {left:"90%",top:"58%"}, {left:"78%",top:"83%"}
+  {left:"50%",top:"96%"}, {left:"22%",top:"83%"}, {left:"14%",top:"63%"},
+  {left:"14%",top:"35%"}, {left:"22%",top:"14%"}, {left:"78%",top:"14%"},
+  {left:"86%",top:"35%"}, {left:"86%",top:"63%"}, {left:"78%",top:"83%"}
 ];
 
 async function bootstrap() {
@@ -957,10 +990,16 @@ async function doAuth(mode){
 }
 function logout(){ STATE.user=null; localStorage.removeItem("wp_user"); toggleDrawer(false); renderTopUser(); }
 function copyTxt(t){ if(navigator.clipboard) navigator.clipboard.writeText(String(t)); alert("Хуулагдлаа: "+t); }
-function goTab(tab){ ["home","tables","game","cash","tournaments","chat"].forEach(v=>document.getElementById("view-"+v).classList.toggle("hidden",v!==tab)); document.querySelectorAll(".nav-item").forEach(el=>el.classList.toggle("active",el.dataset.tab===tab)); if(tab==="cash") renderCashTabs(); }
+function goTab(tab){
+  ["home","tables","game","cash","tournaments","chat"].forEach(v=>document.getElementById("view-"+v).classList.toggle("hidden",v!==tab));
+  mainTopbar.classList.toggle("hidden", tab==="game");
+  document.querySelectorAll(".nav-item").forEach(el=>el.classList.toggle("active",el.dataset.tab===tab));
+  if(tab==="cash") renderCashTabs();
+}
 function toggleDrawer(s){ drawer.classList.toggle("hidden",!s); }
 function toggleTableMenu(force){ if(typeof force==="boolean") tableMenu.classList.toggle("hidden",!force); else tableMenu.classList.toggle("hidden"); }
 function fmtShort(n){ n=Number(n||0); if(n>=1000000) return (n/1000000).toFixed(1)+"M"; if(n>=1000) return (n/1000).toFixed(1).replace(/\\.0$/,"")+"K"; return String(n); }
+function fmtMoney2(n){ return Number(n||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}); }
 
 function renderTables(){
   const q=(tSearch.value||"").toLowerCase(), grp=fGroup.value, cur=fCurrency.value;
@@ -989,17 +1028,16 @@ function renderTable(t){
   STATE.currentTableObj=t;
   if(t.serverNow) STATE.clockOffset = t.serverNow - Date.now();
 
-  gName.innerText=t.name;
+  gName.innerText="🔥 " + t.name;
   gMeta.innerText="Hand #" + t.handId;
-  gBadbeat.innerText=Number(t.badbeat||53180.32).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+  gBadbeat.innerText=fmtMoney2(t.badbeat||53180.32);
   gPot.innerText=Number(t.pot||0).toLocaleString();
-  gChipPot.innerText=fmtShort(t.pot||0);
-  gStage.innerText=t.stage;
+  const potNum = Number(t.pot||0);
+  gChipPot.innerText = potNum > 0 ? (fmtShort(potNum*0.75) + " / " + fmtShort(potNum)) : "0";
   gTitleLine.innerText=(t.mode==="texas"?"Холдэм":"Омаха Пот лимит");
   gStakes.innerText="Stakes: " + t.sb.toLocaleString() + "/" + t.bb.toLocaleString();
-  gLastAct.innerText=t.lastAction||"";
   updateCountdownText();
-  gComm.innerHTML=(t.community||[]).map(cardHtml).join("");
+  gComm.innerHTML=(t.community||[]).map(commCardHtml).join("");
 
   seatsLayer.innerHTML=(t.seats||[]).slice(0,9).map(function(s,i){
     const pos=SEAT_POS[i];
@@ -1007,19 +1045,22 @@ function renderTable(t){
     const hasHidden = (s.hand||[]).some(c => c === "🂠");
     const isTurn = (t.stage !== "waiting" && t.stage !== "showdown" && i === t.turnIdx && !s.folded);
     const stars = "★".repeat(Math.max(1, Math.min(6, Number(s.stars)||3)));
-    const mv = (s.lastMove||"").toLowerCase();
-    const moveCls = mv.includes("fold") ? "fold" : (mv.includes("check") ? "check" : (mv.includes("raise") ? "raise" : ""));
-    const handMarkup = hasHidden
-      ? '<div class="hand-fan">' + (s.hand||[]).map(cardHtml).join("") + '</div>'
-      : '<div class="cards">' + (s.hand||[]).map(cardHtml).join("") + '</div>';
+    const initials = (s.username||"P").slice(0,2).toUpperCase();
+    const backCount = Math.min(4, (s.hand||[]).length || 4);
+    const stackHtml = hasHidden ? '<div class="hand-stack">' + Array.from({length:backCount}).map(()=>'<span class="mini-back"></span>').join("") + '</div>' : '';
+    const openCardsHtml = !hasHidden ? '<div class="cards">' + (s.hand||[]).map(c=>'<span class="card mini ' + ((c.includes("♥")||c.includes("♦"))?'red':'') + '">' + c + '</span>').join("") + '</div>' : '';
     return '<div class="seat" style="left:' + pos.left + ';top:' + pos.top + '">'
-      + '<div class="seat-box ' + (isTurn?'turn':'') + '">'
-      + (s.lastMove ? '<div class="move-tag ' + moveCls + '">' + s.lastMove + '</div>' : '')
-      + '<div><b>' + s.username + '</b></div>'
-      + '<div>' + Number(s.chips).toLocaleString() + '</div>'
-      + '<div class="stars">' + stars + '</div>'
-      + handMarkup
+      + '<div class="seat-card ' + (isTurn?'turn':'') + '">'
+      + '<div class="avatar-wrap">'
+      + stackHtml
+      + '<div class="avatar-circle">' + initials + '</div>'
+      + (s.folded ? '<div class="fold-overlay">Fold</div>' : '')
       + (i===t.dealerIdx ? '<div class="dealer-chip">D</div>' : '')
+      + '</div>'
+      + '<div class="seat-name">' + s.username + '</div>'
+      + '<div class="seat-chips">' + fmtMoney2(s.chips) + '</div>'
+      + '<div class="stars">' + stars + '</div>'
+      + openCardsHtml
       + '</div></div>';
   }).join("");
 }
@@ -1029,22 +1070,23 @@ function updateCountdownText(){
   const now = Date.now() + STATE.clockOffset;
   if(t.stage === "showdown" && t.autoDealAt){
     const leftSec = Math.max(0, Math.ceil((t.autoDealAt - now) / 1000));
-    gTimer.innerText = leftSec > 0 ? ("Дараагийн гар " + leftSec + "с...") : "Шинэ гар тарааж байна...";
+    gTimer.innerText = leftSec > 0 ? ("Дараагийн гар " + leftSec + "с") : "";
     return;
   }
   if(t.stage !== "waiting" && t.turnExpiresAt){
     const leftSec = Math.max(0, Math.ceil((t.turnExpiresAt - now) / 1000));
     const turnSeat = (t.seats || [])[t.turnIdx];
     const isMine = STATE.user && turnSeat && turnSeat.username === STATE.user.username;
-    gTimer.innerText = isMine ? ("Таны ээлж: " + leftSec + "с (дуусахад автоматаар хаягдана)") : ("Ээлж: " + leftSec + "с");
+    gTimer.innerText = isMine ? ("Ээлж: " + leftSec + "с") : (t.lastAction || "");
     return;
   }
-  gTimer.innerText="";
+  gTimer.innerText = t.lastAction || "";
 }
-function cardHtml(c){
-  if(c==="🂠") return '<span class="card-back"></span>';
-  const red=c.includes("♥")||c.includes("♦");
-  return '<span class="card ' + (red?'red':'') + '">' + c + '</span>';
+function commCardHtml(c){
+  const suit = c.slice(-1);
+  const rank = c.slice(0, -1);
+  const red = suit === "♥" || suit === "♦";
+  return '<span class="card ' + (red?'red':'') + '"><span class="c-top">' + rank + '</span><span class="c-suit">' + suit + '</span></span>';
 }
 async function sit(seat){ const d=await (await fetch("/api/table/"+STATE.currentTable,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"sit",username:STATE.user.username,seat})})).json(); if(!d.ok) return alert(d.error); renderTable(d.table); refreshUser(); }
 async function tableCmd(action){ const d=await (await fetch("/api/table/"+STATE.currentTable,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,username:STATE.user.username})})).json(); if(!d.ok) return alert(d.error); renderTable(d.table); if(action==="stand_up") refreshUser(); }
