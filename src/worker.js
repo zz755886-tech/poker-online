@@ -659,40 +659,40 @@ const HTML = `<!doctype html>
   .drop-menu { background:#2a263f; border:1px solid #524b7a; border-radius:12px; padding:8px; margin:4px 0; }
   .drop-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
 
-  .felt { position:relative; margin:10px auto 8px; width:100%; max-width:410px; height:540px; border-radius:200px; background:radial-gradient(circle at 50% 45%,#328f4e,#184f2c); border:10px solid #d4a62a; box-shadow:0 0 0 5px #191729 inset; }
-  .center-hud { position:absolute; top:165px; left:50%; transform:translateX(-50%); text-align:center; width:72%; pointer-events:none; z-index:1; }
+  .felt { position:relative; margin:16px auto 10px; width:100%; max-width:400px; height:490px; border-radius:200px; background:radial-gradient(circle at 50% 45%,#328f4e,#184f2c); border:10px solid #d4a62a; box-shadow:0 0 0 5px #191729 inset; }
+  .center-hud { position:absolute; top:142px; left:50%; transform:translateX(-50%); text-align:center; width:68%; pointer-events:none; z-index:1; }
   .pot-pill { background:rgba(0,0,0,.45); display:inline-block; padding:3px 10px; border-radius:10px; font-size:11px; }
-  .comm-cards { display:flex; justify-content:center; gap:3px; margin-top:7px; flex-wrap:nowrap; }
-  .comm-cards .card { background:#fff; color:#111; border-radius:6px; width:44px; height:62px; padding:3px 4px; font-weight:900; box-shadow:0 3px 8px rgba(0,0,0,.45); display:flex; flex-direction:column; justify-content:space-between; }
-  .comm-cards .card .c-top { font-size:13px; line-height:1; text-align:left; }
-  .comm-cards .card .c-suit { font-size:24px; line-height:1; text-align:center; }
+  .comm-cards { display:flex; justify-content:center; gap:3px; margin-top:6px; flex-wrap:nowrap; }
+  .comm-cards .card { background:#fff; color:#111; border-radius:6px; width:40px; height:56px; padding:2px 4px; font-weight:900; box-shadow:0 3px 8px rgba(0,0,0,.45); display:flex; flex-direction:column; justify-content:space-between; }
+  .comm-cards .card .c-top { font-size:12px; line-height:1; text-align:left; }
+  .comm-cards .card .c-suit { font-size:21px; line-height:1; text-align:center; }
   .card.red { color:#c62828; }
 
-  .chip-stack-wrap { display:flex; justify-content:center; align-items:center; gap:5px; margin-top:8px; }
-  .chip-disc { width:20px; height:20px; border-radius:50%; background:radial-gradient(circle,#e53935 55%,#b71c1c 100%); border:2px dashed #fff; }
+  .chip-stack-wrap { display:flex; justify-content:center; align-items:center; gap:5px; margin-top:7px; }
+  .chip-disc { width:18px; height:18px; border-radius:50%; background:radial-gradient(circle,#e53935 55%,#b71c1c 100%); border:2px dashed #fff; }
   .chip-amt-txt { font-size:11px; font-weight:800; }
-  .t-title-main { font-size:12px; font-weight:800; color:#ff9e64; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .t-title-main { font-size:12px; font-weight:800; color:#ff9e64; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .t-title-sub { font-size:11px; color:#a5d6a7; }
   .t-stakes { font-size:11px; color:#d7e8dc; }
-  .t-timer { font-size:10px; color:#ffd54f; margin-top:2px; }
+  .t-timer { font-size:10px; color:#ffd54f; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
-  .seat { position:absolute; width:86px; text-align:center; transform:translate(-50%,-50%); font-size:9px; z-index:3; }
-  .seat-btn { width:56px; height:56px; border-radius:50%; border:2px solid #8d87ab; background:rgba(66,61,94,.82); color:#e4e2f0; font-weight:700; font-size:10px; cursor:pointer; }
-  .seat-card { position:relative; background:rgba(20,18,32,.92); border-radius:9px; padding:4px 4px; border:1px solid #484266; }
+  .seat { position:absolute; width:84px; text-align:center; transform:translate(-50%,-50%); font-size:9px; z-index:3; }
+  .seat-btn { width:54px; height:54px; border-radius:50%; border:2px solid #8d87ab; background:rgba(66,61,94,.82); color:#e4e2f0; font-weight:700; font-size:10px; cursor:pointer; }
+  .seat-card { position:relative; max-width:84px; overflow:hidden; background:rgba(20,18,32,.92); border-radius:9px; padding:4px; border:1px solid #484266; }
   .seat-card.turn { border-color:#4ef08a; box-shadow:0 0 10px rgba(78,240,138,.85); }
-  .avatar-wrap { position:relative; width:38px; height:38px; margin:0 auto 2px; }
-  .avatar-circle { width:38px; height:38px; border-radius:50%; background:linear-gradient(135deg,#3d448f,#1f1c33); border:2px solid #9fa8da; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:900; }
+  .avatar-wrap { position:relative; width:36px; height:36px; margin:0 auto 2px; }
+  .avatar-circle { width:36px; height:36px; border-radius:50%; background:linear-gradient(135deg,#3d448f,#1f1c33); border:2px solid #9fa8da; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:900; }
   .fold-overlay { position:absolute; inset:0; border-radius:50%; background:rgba(0,0,0,.68); color:#eee; font-size:9px; font-weight:800; display:flex; align-items:center; justify-content:center; }
-  .hand-stack { position:absolute; left:-14px; top:4px; display:flex; }
-  .mini-back { width:10px; height:18px; border-radius:2px; background:linear-gradient(135deg,#3f51b5,#1a237e); border:1px solid #cfd8dc; margin-left:-5px; }
-  .dealer-chip { position:absolute; right:-4px; bottom:-2px; width:16px; height:16px; border-radius:50%; background:#fff; color:#111; font-weight:900; font-size:9px; display:flex; align-items:center; justify-content:center; }
+  .hand-stack { position:absolute; left:-12px; top:3px; display:flex; }
+  .mini-back { width:9px; height:16px; border-radius:2px; background:linear-gradient(135deg,#3f51b5,#1a237e); border:1px solid #cfd8dc; margin-left:-4px; }
+  .dealer-chip { position:absolute; right:-4px; bottom:-2px; width:15px; height:15px; border-radius:50%; background:#fff; color:#111; font-weight:900; font-size:9px; display:flex; align-items:center; justify-content:center; }
   .seat-name { font-size:9px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .seat-chips { font-size:9px; color:#d0cde0; }
   .stars { color:#ff6b6b; font-size:8px; line-height:1; }
   .cards { display:flex; justify-content:center; gap:1px; flex-wrap:wrap; margin-top:2px; }
   .card.mini { background:#fff; color:#111; border-radius:2px; padding:0 2px; font-weight:800; font-size:8px; }
 
-  .action-bar { position:relative; z-index:10; display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:8px; }
+  .action-bar { position:relative; z-index:10; display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px; }
   .sit-hint { text-align:center; color:#c8c4dc; font-size:12px; line-height:1.3; margin:10px 0 4px; }
   .corner-btn { position:fixed; z-index:25; width:40px; height:32px; border-radius:8px; border:none; font-weight:800; cursor:pointer; color:#fff; font-size:14px; }
   .doc-count { position:absolute; top:-5px; right:-5px; background:#3d448f; color:#fff; font-size:9px; font-weight:800; padding:1px 4px; border-radius:6px; }
@@ -827,9 +827,9 @@ const HTML = `<!doctype html>
   </div>
   <div class="sit-hint">СУУХ гэсэн дээр дарж сууна уу</div>
 
-  <button class="corner-btn" style="left:10px;bottom:148px;background:#c62828" onclick="goTab('chat')">💬</button>
-  <button class="corner-btn" style="left:10px;bottom:112px;background:#3d448f" onclick="goTab('cash')">📄<span class="doc-count">2</span></button>
-  <button class="corner-btn" style="right:10px;bottom:112px;background:#3d448f" onclick="toggleTableMenu()">✓</button>
+  <button class="corner-btn" style="left:10px;bottom:154px;background:#c62828" onclick="goTab('chat')">💬</button>
+  <button class="corner-btn" style="left:10px;bottom:118px;background:#3d448f" onclick="goTab('cash')">📄<span class="doc-count">2</span></button>
+  <button class="corner-btn" style="right:10px;bottom:118px;background:#3d448f" onclick="toggleTableMenu()">✓</button>
 </div>
 
 <div id="view-cash" class="wrap hidden">
@@ -890,9 +890,9 @@ const HTML = `<!doctype html>
 <script>
 let STATE = { user:null, tables:[], chat:[], tournaments:[], currentTable:null, currentTableObj:null, bank:null, clockOffset:0 };
 const SEAT_POS = [
-  {left:"50%",top:"97%"}, {left:"19%",top:"84%"}, {left:"12%",top:"63%"},
-  {left:"12%",top:"34%"}, {left:"22%",top:"13%"}, {left:"78%",top:"13%"},
-  {left:"88%",top:"34%"}, {left:"88%",top:"63%"}, {left:"81%",top:"84%"}
+  {left:"50%",top:"89%"}, {left:"20%",top:"81%"}, {left:"15%",top:"62%"},
+  {left:"15%",top:"35%"}, {left:"24%",top:"17%"}, {left:"76%",top:"17%"},
+  {left:"85%",top:"35%"}, {left:"85%",top:"62%"}, {left:"80%",top:"81%"}
 ];
 
 async function bootstrap() {
