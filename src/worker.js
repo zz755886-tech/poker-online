@@ -1,4 +1,4 @@
-const ADMIN_PASS = "admin123"; // Заавал өөрийн нууц үгээр солиорой
+const ADMIN_PASS = "admin123";
 
 const BANK_INFO = {
   bank: "ХААН БАНК",
@@ -54,7 +54,7 @@ export default {
       await ensureSeeded(env.POKER_DB);
       const tables = await getAllTables(env.POKER_DB);
       const chat = (await env.POKER_DB.get("chat:main", "json")) || [
-        { from: "Admin-b", text: "АНХААР ШИНЭ ДАНС: " + BANK_INFO.bank + " " + BANK_INFO.account + " (" + BANK_INFO.holder + ") IBAN " + BANK_INFO.iban + ". ГҮЙЛГЭЭНИЙ УТГА ДЭЭР ТОГЛОГЧИЙН НЭРЭЭ БИЧЭЭД ХИЙНЭ ҮҮ.", time: "06:30" }
+        { from: "Admin-b", text: "АНХААР ШИНЭ ДАНС: " + BANK_INFO.bank + " " + BANK_INFO.account + " (" + BANK_INFO.holder + ") IBAN " + BANK_INFO.iban, time: "06:30" }
       ];
       const tournaments = (await env.POKER_DB.get("tournaments:list", "json")) || SEED_TOURNAMENTS;
       return Response.json({ ok: true, bank: BANK_INFO, tables, chat, tournaments }, { headers: cors });
@@ -65,30 +65,19 @@ export default {
       const username = (body.username || "").trim();
       const password = (body.password || "").trim();
       if (!username || !password) return jsonErr("Нэр болон нууц үг оруулна уу", cors);
-
       const key = "user:" + username.toLowerCase();
       let user = await env.POKER_DB.get(key, "json");
-
       if (body.mode === "register") {
         if (user) return jsonErr("Энэ нэр бүртгэлтэй байна", cors);
         user = {
-          username,
-          password,
-          email: (body.email || "").trim(),
-          phone: (body.phone || "").trim(),
-          bankName: (body.bankName || BANK_INFO.bank).trim(),
-          bankAccount: (body.bankAccount || "").trim(),
-          stars: 2,
-          title: "MEMBER",
-          chips: 0,
-          inPlay: 0,
-          history: [],
-          gameHistory: []
+          username, password,
+          email: (body.email || "").trim(), phone: (body.phone || "").trim(),
+          bankName: BANK_INFO.bank, bankAccount: (body.bankAccount || "").trim(),
+          stars: 2, title: "MEMBER", chips: 0, inPlay: 0, history: [], gameHistory: []
         };
         await env.POKER_DB.put(key, JSON.stringify(user));
         return Response.json({ ok: true, user: sanitizeUser(user) }, { headers: cors });
       }
-
       if (!user || user.password !== password) return jsonErr("Нэр эсвэл нууц үг буруу байна", cors);
       return Response.json({ ok: true, user: sanitizeUser(user) }, { headers: cors });
     }
@@ -98,14 +87,11 @@ export default {
       const username = (body.username || "").trim();
       const amount = Number(body.amount) || 0;
       const method = body.method || "BANK";
-      if (!username || amount < BANK_INFO.minAmount) {
-        return jsonErr("Гүйлгээ хийх доод дүн " + BANK_INFO.minAmount.toLocaleString() + "₮", cors);
-      }
+      if (!username || amount < BANK_INFO.minAmount) return jsonErr("Доод дүн 5,000₮", cors);
       const reqItem = { id: genId(), username, amount, method, note: "Утга: " + username, status: "pending", date: nowLabel() };
       const pending = (await env.POKER_DB.get("deposits:pending", "json")) || [];
       pending.unshift(reqItem);
       await env.POKER_DB.put("deposits:pending", JSON.stringify(pending.slice(0, 150)));
-
       const uKey = "user:" + username.toLowerCase();
       const user = await env.POKER_DB.get(uKey, "json");
       if (user) {
@@ -153,13 +139,13 @@ export default {
       if (body.adminPass !== ADMIN_PASS) return jsonErr("Админ нууц үг буруу", cors);
       const username = (body.username || "").trim();
       const amount = Number(body.amount) || 0;
-      if (!username || amount <= 0) return jsonErr("Тоглогчийн нэр болон зөв дүн оруулна уу", cors);
+      if (!username || amount <= 0) return jsonErr("Нэр, дүн оруулна уу", cors);
       const uKey = "user:" + username.toLowerCase();
       const user = await env.POKER_DB.get(uKey, "json");
       if (!user) return jsonErr("Хэрэглэгч олдсонгүй", cors);
       user.chips = (Number(user.chips) || 0) + amount;
       user.history = user.history || [];
-      user.history.unshift({ id: genId(), type: "Админ Шилжүүлэг (Мод)", amount, status: "Гүйцэтгэгдсэн", note: "Админаас шууд олгосон", date: nowLabel() });
+      user.history.unshift({ id: genId(), type: "Админ Шилжүүлэг", amount, status: "Гүйцэтгэгдсэн", note: "Админ", date: nowLabel() });
       await env.POKER_DB.put(uKey, JSON.stringify(user));
       return Response.json({ ok: true, username: user.username, chips: user.chips }, { headers: cors });
     }
@@ -172,6 +158,7 @@ export default {
       const table = await env.POKER_DB.get("table:" + tableId, "json");
       if (!table) return jsonErr("Ширээ олдсонгүй", cors);
       normalizeSeats9(table);
+      migrateLegacyBotNames(table);
 
       const freeIdx = table.seats.findIndex(s => !s);
       if (freeIdx === -1) return jsonErr("Ширээ дүүрсэн байна", cors);
@@ -179,15 +166,8 @@ export default {
       const chosenName = pickBotName(table.seats, freeIdx);
       const buyInChips = Math.max(table.sb * 80, Number(body.chips) || table.sb * 80);
       table.seats[freeIdx] = {
-        username: chosenName,
-        chips: buyInChips,
-        hand: [],
-        bet: 0,
-        folded: false,
-        isBot: true,
-        lastMove: "",
-        stars: 2 + (freeIdx % 5),
-        title: "PRO"
+        username: chosenName, chips: buyInChips, hand: [], bet: 0, folded: false,
+        isBot: true, lastMove: "", stars: 2 + (freeIdx % 5), title: "PRO"
       };
       if (table.stage === "waiting") maybeAutoDeal(table);
       advanceBotTurns(table);
@@ -206,22 +186,15 @@ export default {
         id,
         name: (body.name || (mode === "omaha6" ? '6 card "ШИРЭЭ" ' + id : "Ширээ #" + id)).slice(0, 32),
         group: mode === "texas" ? "holdem" : "omaha",
-        mode,
-        betType: body.betType || "pot-limit",
-        currency: body.currency || "MNT",
-        maxPlayers: 9,
-        sb,
-        bb: sb * 2,
+        mode, betType: body.betType || "pot-limit", currency: body.currency || "MNT",
+        maxPlayers: 9, sb, bb: sb * 2,
         buyIn: (sb * 30).toLocaleString() + " / " + (sb * 300).toLocaleString(),
         theme: mode === "omaha6" ? "card-green" : (mode === "omaha" ? "card-red" : "card-dark"),
         badges: mode === "omaha6" ? ["6 O"] : (mode === "omaha" ? ["PLO", "BJP"] : ["NLH", "BJP"]),
-        avgPot: 0,
-        pin: (body.pin || "").trim(),
+        avgPot: 0, pin: (body.pin || "").trim(),
         dealerIdx: 0, pot: 0, community: [], deck: [], stage: "waiting", turnIdx: 0, autoDealAt: 0, turnExpiresAt: 0,
-        actedMask: Array(9).fill(false),
-        lastAction: "",
-        handId: Math.floor(80000000 + Math.random() * 9000000),
-        seats: Array(9).fill(null)
+        actedMask: Array(9).fill(false), lastAction: "",
+        handId: Math.floor(80000000 + Math.random() * 9000000), seats: Array(9).fill(null)
       };
       await env.POKER_DB.put("table:" + id, JSON.stringify(t));
       return Response.json({ ok: true, tableId: id }, { headers: cors });
@@ -232,27 +205,18 @@ export default {
       const table = await env.POKER_DB.get("table:" + id, "json");
       if (!table) return jsonErr("Ширээ олдсонгүй", cors);
       normalizeSeats9(table);
+      let dirty = migrateLegacyBotNames(table);
 
       const body = await request.json();
       const username = (body.username || "Тоглогч").trim();
       const seat = Number(body.seat);
-      let dirty = false;
 
       if (body.action === "sync") {
         if (table.pin && table.pin !== (body.pin || "").trim()) return jsonErr("PIN код буруу", cors);
-        if (maybeAutoDeal(table)) {
-          advanceBotTurns(table);
-          armTurnTimer(table);
-          dirty = true;
-        } else if (checkTurnTimeout(table)) {
-          dirty = true;
-        } else if (advanceBotTurns(table)) {
-          armTurnTimer(table);
-          dirty = true;
-        } else if (table.stage !== "waiting" && table.stage !== "showdown" && !table.turnExpiresAt) {
-          armTurnTimer(table);
-          dirty = true;
-        }
+        if (maybeAutoDeal(table)) { advanceBotTurns(table); armTurnTimer(table); dirty = true; }
+        else if (checkTurnTimeout(table)) { dirty = true; }
+        else if (advanceBotTurns(table)) { armTurnTimer(table); dirty = true; }
+        else if (table.stage !== "waiting" && table.stage !== "showdown" && !table.turnExpiresAt) { armTurnTimer(table); dirty = true; }
       }
 
       if (body.action === "sit") {
@@ -260,23 +224,14 @@ export default {
         if (seat < 0 || seat > 8 || table.seats[seat]) return jsonErr("Суудал сул биш байна", cors);
         const uKey = "user:" + username.toLowerCase();
         const user = await env.POKER_DB.get(uKey, "json");
-        if (!user || (Number(user.chips) || 0) <= 0) {
-          return jsonErr("Үлдэгдэл 0 байна. Эхлээд Касс хэсгээр цэнэглүүлнэ үү.", cors);
-        }
+        if (!user || (Number(user.chips) || 0) <= 0) return jsonErr("Үлдэгдэл 0 байна. Касс хэсгээр цэнэглүүлнэ үү.", cors);
         const buyInAmt = Math.min(Number(body.buyIn) || table.sb * 60, user.chips);
         user.chips -= buyInAmt;
         user.inPlay = (user.inPlay || 0) + buyInAmt;
         await env.POKER_DB.put(uKey, JSON.stringify(user));
         table.seats[seat] = {
-          username,
-          chips: buyInAmt,
-          hand: [],
-          bet: 0,
-          folded: false,
-          isBot: false,
-          lastMove: "",
-          stars: user.stars || 3,
-          title: user.title || "PRO"
+          username, chips: buyInAmt, hand: [], bet: 0, folded: false,
+          isBot: false, lastMove: "", stars: user.stars || 3, title: user.title || "PRO"
         };
         if (table.stage === "waiting") maybeAutoDeal(table);
         advanceBotTurns(table);
@@ -298,25 +253,16 @@ export default {
         }
         table.seats[idx] = null;
         if (table.seats.filter(s => s && s.chips > 0).length < 2) {
-          table.stage = "waiting";
-          table.pot = 0;
-          table.community = [];
-          table.autoDealAt = 0;
-          table.turnExpiresAt = 0;
-        } else {
-          armTurnTimer(table);
-        }
+          table.stage = "waiting"; table.pot = 0; table.community = []; table.autoDealAt = 0; table.turnExpiresAt = 0;
+        } else armTurnTimer(table);
         dirty = true;
       }
 
       if (body.action === "player_action") {
-        if (table.stage === "waiting" || table.stage === "showdown") {
-          return jsonErr("Одоо нүүдэл хийх шат биш байна", cors);
-        }
+        if (table.stage === "waiting" || table.stage === "showdown") return jsonErr("Одоо нүүдэл хийх шат биш", cors);
         const idx = table.seats.findIndex(s => s && s.username === username && !s.isBot);
         if (idx === -1) return jsonErr("Та ширээнд суугаагүй байна", cors);
         if (table.turnIdx !== idx) return jsonErr("Одоо таны ээлж биш байна", cors);
-
         const move = body.move === "fold" ? "fold" : (body.move === "raise" ? "raise" : "call");
         applyMoveToSeat(table, idx, move, body.amount);
         stepTurnOrStage(table);
@@ -360,6 +306,18 @@ function normalizeSeats9(table) {
     for (let i = 0; i < Math.min(old.length, 9); i++) table.seats[i] = old[i];
   }
   table.maxPlayers = 9;
+}
+
+function migrateLegacyBotNames(table) {
+  let changed = false;
+  (table.seats || []).forEach((s, i) => {
+    if (s && /^бот_/i.test(s.username || "")) {
+      s.username = pickBotName(table.seats, i);
+      s.isBot = true;
+      changed = true;
+    }
+  });
+  return changed;
 }
 
 function pickBotName(seats, fallbackIdx) {
@@ -468,9 +426,7 @@ function dealHand(table) {
   for (const s of table.seats) {
     if (!s) continue;
     s.hand = deck.splice(0, cardCount);
-    s.bet = 0;
-    s.folded = false;
-    s.lastMove = "";
+    s.bet = 0; s.folded = false; s.lastMove = "";
   }
   const sbIdx = nextOccupied(table.seats, table.dealerIdx);
   const bbIdx = nextOccupied(table.seats, sbIdx);
@@ -495,10 +451,7 @@ function maybeAutoDeal(table) {
 }
 
 function armTurnTimer(table) {
-  if (!table || table.stage === "waiting" || table.stage === "showdown") {
-    table.turnExpiresAt = 0;
-    return;
-  }
+  if (!table || table.stage === "waiting" || table.stage === "showdown") { table.turnExpiresAt = 0; return; }
   const seat = table.seats[table.turnIdx];
   table.turnExpiresAt = (seat && !seat.isBot) ? (Date.now() + TURN_TIMEOUT_MS) : 0;
 }
@@ -506,12 +459,8 @@ function armTurnTimer(table) {
 function checkTurnTimeout(table) {
   if (!table || table.stage === "waiting" || table.stage === "showdown") return false;
   if (!table.turnExpiresAt || Date.now() < table.turnExpiresAt) return false;
-  const idx = table.turnIdx;
-  const seat = table.seats[idx];
-  if (!seat || seat.folded || seat.isBot) {
-    table.turnExpiresAt = 0;
-    return false;
-  }
+  const idx = table.turnIdx, seat = table.seats[idx];
+  if (!seat || seat.folded || seat.isBot) { table.turnExpiresAt = 0; return false; }
   const toCall = Math.max(0, getMaxBet(table) - (Number(seat.bet) || 0));
   applyMoveToSeat(table, idx, toCall === 0 ? "call" : "fold", 0);
   table.lastAction = seat.username + (toCall === 0 ? " Check (хугацаа)" : " Fold (хугацаа)");
@@ -526,10 +475,7 @@ function applyMoveToSeat(table, idx, move, raiseAmount) {
   if (!p || p.folded) return;
   const maxBet = getMaxBet(table);
   table.actedMask = table.actedMask || Array(9).fill(false);
-
-  if (move === "fold") {
-    p.folded = true; p.lastMove = "Fold"; table.actedMask[idx] = true; table.lastAction = p.username + " Fold"; return;
-  }
+  if (move === "fold") { p.folded = true; p.lastMove = "Fold"; table.actedMask[idx] = true; table.lastAction = p.username + " Fold"; return; }
   if (move === "call") {
     const need = Math.min(p.chips, Math.max(0, maxBet - (Number(p.bet) || 0)));
     p.chips -= need; p.bet = (Number(p.bet) || 0) + need; table.pot += need;
@@ -600,14 +546,9 @@ function sanitizeTable(table, viewer) {
   return {
     ...table, deck: undefined, serverNow: Date.now(), badbeat: BADBEAT_JACKPOT,
     seats: table.seats.map(s => !s ? null : {
-      username: s.username,
-      chips: s.chips,
-      bet: s.bet,
-      folded: s.folded,
-      lastMove: s.lastMove,
-      stars: s.stars,
-      title: s.title,
-      hand: (s.username === viewer || table.stage === "showdown") ? s.hand : s.hand.map(() => "🂠")
+      username: s.username, chips: s.chips, bet: s.bet, folded: s.folded,
+      lastMove: s.lastMove, stars: s.stars, title: s.title,
+      hand: (s.username === viewer) ? s.hand : s.hand.map(() => "🂠")
     })
   };
 }
@@ -637,8 +578,8 @@ const ADMIN_HTML = `<!doctype html>
 </div>
 <div class="box">
   <h3 style="margin:0 0 8px">Тоглогч руу шууд мод (чип) шилжүүлэх</h3>
-  <input id="tUser" placeholder="Тоглогчийн нэр (жишээ: purwee123)">
-  <input id="tAmt" type="number" placeholder="Дүн (жишээ: 50000)">
+  <input id="tUser" placeholder="Тоглогчийн нэр">
+  <input id="tAmt" type="number" placeholder="Дүн">
   <button class="btn btn-gold" style="width:100%" onclick="sendTransfer()">ШИЛЖҮҮЛЭХ</button>
   <div id="tMsg" style="margin-top:8px;font-size:13px;color:#9ef0b8"></div>
 </div>
@@ -668,11 +609,11 @@ async function act(id, action) {
 }
 async function sendTransfer() {
   const res = await fetch("/api/admin/transfer", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({adminPass:pass.value,username:tUser.value,amount:Number(tAmt.value)}) });
-  const d = await res.json(); tMsg.innerText = d.ok ? (d.username + " хэрэглэгчийн үлдэгдэл " + Number(d.chips).toLocaleString() + "₮ боллоо.") : d.error;
+  const d = await res.json(); tMsg.innerText = d.ok ? (d.username + " -> " + Number(d.chips).toLocaleString() + "₮") : d.error;
 }
 async function addAdminBot() {
   const res = await fetch("/api/admin/add_bot", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({adminPass:pass.value,tableId:bTable.value,chips:Number(bChips.value)||0}) });
-  const d = await res.json(); bMsg.innerText = d.ok ? (d.name + " нэртэй тоглогч " + d.tableId + " ширээний #" + (d.seat+1) + " суудалд суулаа.") : d.error;
+  const d = await res.json(); bMsg.innerText = d.ok ? (d.name + " -> " + d.tableId + " #" + (d.seat+1)) : d.error;
 }
 </script>
 </body>
@@ -683,7 +624,7 @@ const HTML = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>WIN PEARL — Omaha & Texas</title>
+<title>WIN PEARL</title>
 <style>
   :root { --bg:#191729; --card:#252238; --red:#c62828; --blue:#3d448f; --gold:#e5b222; }
   * { box-sizing:border-box; }
@@ -694,7 +635,7 @@ const HTML = `<!doctype html>
   .btn-red { background:var(--red); }
   .btn-blue { background:var(--blue); }
   .btn-gold { background:var(--gold); color:#111; }
-  .wrap { padding:10px; max-width:520px; margin:0 auto; }
+  .wrap { padding:8px 10px; max-width:520px; margin:0 auto; }
   .panel { background:var(--card); border-radius:12px; padding:12px; margin-bottom:10px; }
   input, select { width:100%; padding:10px; border-radius:8px; border:1px solid #3f3b5c; background:#181629; color:#fff; margin:6px 0; font-size:14px; }
   .hero-card { background:linear-gradient(180deg,#484ea8,#33387d); border-radius:14px; padding:18px; text-align:center; margin-top:10px; }
@@ -706,62 +647,55 @@ const HTML = `<!doctype html>
   .t-right { background:rgba(0,0,0,.28); padding:10px; text-align:center; min-width:125px; font-size:12px; color:#fff; }
   .badge { display:inline-block; font-size:10px; padding:2px 5px; border:1px solid rgba(255,255,255,.45); border-radius:4px; margin-right:4px; }
 
-  /* 25958_5 ширээний дээд цэс */
-  .g-topbar { display:flex; justify-content:space-between; align-items:center; padding:6px 4px 2px; gap:8px; }
-  .g-top-left { display:flex; align-items:center; gap:10px; }
-  .g-top-right { display:flex; align-items:center; gap:10px; }
-  .g-icon { background:none; border:none; color:#fff; font-size:21px; line-height:1; cursor:pointer; padding:4px; }
-  .g-pill-btn { width:64px; height:32px; border-radius:16px; border:2.5px solid #fff; background:transparent; cursor:pointer; }
-  .g-plus { width:32px; height:32px; border-radius:50%; border:2.5px solid #fff; background:transparent; color:#fff; font-size:20px; font-weight:700; display:flex; align-items:center; justify-content:center; cursor:pointer; }
-  .g-bb-box { text-align:right; line-height:1.15; }
-  .g-bb-lbl { font-size:11px; font-weight:800; letter-spacing:.5px; color:#fff; }
-  .g-bb-val { font-size:13px; font-weight:700; color:#e6e3f5; }
-  .g-hand-id { font-size:12px; color:#c8c4dc; padding:0 6px 4px; }
-  .drop-menu { background:#2a263f; border:1px solid #524b7a; border-radius:12px; padding:10px; margin:6px 0; }
-  .drop-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .g-topbar { display:flex; justify-content:space-between; align-items:center; padding:4px 2px 2px; gap:6px; }
+  .g-top-left, .g-top-right { display:flex; align-items:center; gap:8px; }
+  .g-icon { background:none; border:none; color:#fff; font-size:20px; cursor:pointer; padding:2px; }
+  .g-pill-btn { width:56px; height:28px; border-radius:14px; border:2px solid #fff; background:transparent; cursor:pointer; }
+  .g-plus { width:28px; height:28px; border-radius:50%; border:2px solid #fff; background:transparent; color:#fff; font-size:18px; font-weight:700; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+  .g-bb-box { text-align:right; line-height:1.1; }
+  .g-bb-lbl { font-size:10px; font-weight:800; }
+  .g-bb-val { font-size:12px; font-weight:700; color:#e6e3f5; }
+  .g-hand-id { font-size:11px; color:#c8c4dc; padding:0 4px 2px; }
+  .drop-menu { background:#2a263f; border:1px solid #524b7a; border-radius:12px; padding:8px; margin:4px 0; }
+  .drop-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
 
-  /* 25958_5 зууван ширээ */
-  .felt { position:relative; margin:14px auto 10px; width:100%; max-width:410px; height:565px; border-radius:205px; background:radial-gradient(circle at 50% 45%,#328f4e,#184f2c); border:11px solid #d4a62a; box-shadow:0 0 0 5px #191729 inset; padding:16px; }
-  .center-hud { position:absolute; top:205px; left:50%; transform:translateX(-50%); text-align:center; width:96%; pointer-events:none; }
-  .pot-pill { background:rgba(0,0,0,.45); display:inline-block; padding:4px 12px; border-radius:10px; font-size:12px; color:#e8f5e9; }
-  .comm-cards { display:flex; justify-content:center; gap:4px; margin-top:10px; flex-wrap:nowrap; }
-  .comm-cards .card { position:relative; background:#fff; color:#111; border-radius:7px; width:56px; height:78px; padding:4px 6px; font-weight:900; box-shadow:0 4px 10px rgba(0,0,0,.45); display:flex; flex-direction:column; justify-content:space-between; }
-  .comm-cards .card .c-top { font-size:17px; line-height:1; text-align:left; }
-  .comm-cards .card .c-suit { font-size:32px; line-height:1; text-align:center; margin-top:-4px; }
+  .felt { position:relative; margin:10px auto 8px; width:100%; max-width:410px; height:540px; border-radius:200px; background:radial-gradient(circle at 50% 45%,#328f4e,#184f2c); border:10px solid #d4a62a; box-shadow:0 0 0 5px #191729 inset; }
+  .center-hud { position:absolute; top:165px; left:50%; transform:translateX(-50%); text-align:center; width:72%; pointer-events:none; z-index:1; }
+  .pot-pill { background:rgba(0,0,0,.45); display:inline-block; padding:3px 10px; border-radius:10px; font-size:11px; }
+  .comm-cards { display:flex; justify-content:center; gap:3px; margin-top:7px; flex-wrap:nowrap; }
+  .comm-cards .card { background:#fff; color:#111; border-radius:6px; width:44px; height:62px; padding:3px 4px; font-weight:900; box-shadow:0 3px 8px rgba(0,0,0,.45); display:flex; flex-direction:column; justify-content:space-between; }
+  .comm-cards .card .c-top { font-size:13px; line-height:1; text-align:left; }
+  .comm-cards .card .c-suit { font-size:24px; line-height:1; text-align:center; }
   .card.red { color:#c62828; }
 
-  .chip-stack-wrap { display:flex; justify-content:center; align-items:center; gap:6px; margin-top:14px; }
-  .chip-disc { position:relative; width:28px; height:28px; border-radius:50%; background:radial-gradient(circle,#e53935 55%,#b71c1c 100%); border:3px dashed #fff; box-shadow:0 3px 6px rgba(0,0,0,.5); display:inline-flex; align-items:center; justify-content:center; font-size:10px; font-weight:900; color:#fff; }
-  .chip-amt-txt { font-size:12px; font-weight:800; color:#fff; text-shadow:0 1px 3px #000; }
+  .chip-stack-wrap { display:flex; justify-content:center; align-items:center; gap:5px; margin-top:8px; }
+  .chip-disc { width:20px; height:20px; border-radius:50%; background:radial-gradient(circle,#e53935 55%,#b71c1c 100%); border:2px dashed #fff; }
+  .chip-amt-txt { font-size:11px; font-weight:800; }
+  .t-title-main { font-size:12px; font-weight:800; color:#ff9e64; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .t-title-sub { font-size:11px; color:#a5d6a7; }
+  .t-stakes { font-size:11px; color:#d7e8dc; }
+  .t-timer { font-size:10px; color:#ffd54f; margin-top:2px; }
 
-  .t-title-main { font-size:14px; font-weight:800; color:#ff9e64; margin-top:6px; letter-spacing:.3px; }
-  .t-title-sub { font-size:13px; font-weight:600; color:#a5d6a7; margin-top:2px; }
-  .t-stakes { font-size:13px; color:#d7e8dc; margin-top:2px; }
-  .t-timer { font-size:11px; color:#ffd54f; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .seat { position:absolute; width:86px; text-align:center; transform:translate(-50%,-50%); font-size:9px; z-index:3; }
+  .seat-btn { width:56px; height:56px; border-radius:50%; border:2px solid #8d87ab; background:rgba(66,61,94,.82); color:#e4e2f0; font-weight:700; font-size:10px; cursor:pointer; }
+  .seat-card { position:relative; background:rgba(20,18,32,.92); border-radius:9px; padding:4px 4px; border:1px solid #484266; }
+  .seat-card.turn { border-color:#4ef08a; box-shadow:0 0 10px rgba(78,240,138,.85); }
+  .avatar-wrap { position:relative; width:38px; height:38px; margin:0 auto 2px; }
+  .avatar-circle { width:38px; height:38px; border-radius:50%; background:linear-gradient(135deg,#3d448f,#1f1c33); border:2px solid #9fa8da; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:900; }
+  .fold-overlay { position:absolute; inset:0; border-radius:50%; background:rgba(0,0,0,.68); color:#eee; font-size:9px; font-weight:800; display:flex; align-items:center; justify-content:center; }
+  .hand-stack { position:absolute; left:-14px; top:4px; display:flex; }
+  .mini-back { width:10px; height:18px; border-radius:2px; background:linear-gradient(135deg,#3f51b5,#1a237e); border:1px solid #cfd8dc; margin-left:-5px; }
+  .dealer-chip { position:absolute; right:-4px; bottom:-2px; width:16px; height:16px; border-radius:50%; background:#fff; color:#111; font-weight:900; font-size:9px; display:flex; align-items:center; justify-content:center; }
+  .seat-name { font-size:9px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .seat-chips { font-size:9px; color:#d0cde0; }
+  .stars { color:#ff6b6b; font-size:8px; line-height:1; }
+  .cards { display:flex; justify-content:center; gap:1px; flex-wrap:wrap; margin-top:2px; }
+  .card.mini { background:#fff; color:#111; border-radius:2px; padding:0 2px; font-weight:800; font-size:8px; }
 
-  /* Суудлууд (25958_5 хэв маяг) */
-  .seat { position:absolute; width:108px; text-align:center; transform:translate(-50%,-50%); font-size:10px; }
-  .seat-btn { width:64px; height:64px; border-radius:50%; border:2px solid #8d87ab; background:rgba(66,61,94,.78); color:#e4e2f0; font-weight:700; font-size:11px; cursor:pointer; }
-  .seat-card { position:relative; background:rgba(20,18,32,.92); border-radius:10px; padding:5px 6px; border:1px solid #484266; }
-  .seat-card.turn { border-color:#4ef08a; box-shadow:0 0 12px rgba(78,240,138,.85); }
-  .avatar-wrap { position:relative; width:46px; height:46px; margin:0 auto 3px; }
-  .avatar-circle { width:46px; height:46px; border-radius:50%; background:linear-gradient(135deg,#3d448f,#1f1c33); border:2px solid #9fa8da; display:flex; align-items:center; justify-content:center; font-size:16px; font-weight:900; color:#fff; }
-  .fold-overlay { position:absolute; inset:0; border-radius:50%; background:rgba(0,0,0,.62); color:#eee; font-size:10px; font-weight:800; display:flex; align-items:center; justify-content:center; }
-  .hand-stack { position:absolute; left:-18px; top:4px; display:flex; }
-  .mini-back { width:13px; height:22px; border-radius:2px; background:linear-gradient(135deg,#3f51b5,#1a237e); border:1px solid #cfd8dc; margin-left:-7px; }
-  .dealer-chip { position:absolute; right:-4px; bottom:-2px; width:19px; height:19px; border-radius:50%; background:#fff; color:#111; font-weight:900; font-size:11px; display:flex; align-items:center; justify-content:center; border:1.5px solid #222; }
-  .seat-name { font-size:11px; font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .seat-chips { font-size:11px; color:#d0cde0; }
-  .stars { color:#ff6b6b; font-size:9px; letter-spacing:-1px; line-height:1; margin-top:1px; }
-  .cards { display:flex; justify-content:center; gap:2px; flex-wrap:wrap; max-width:96px; margin:3px auto 0; }
-  .card.mini { background:#fff; color:#111; border-radius:3px; padding:1px 3px; font-weight:800; font-size:9px; }
-
-  /* Доод булангийн товчнууд & нүүдэл */
-  .action-bar { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:6px; }
-  .corner-btn { position:fixed; bottom:66px; z-index:25; width:44px; height:36px; border-radius:8px; border:none; font-weight:800; cursor:pointer; color:#fff; font-size:16px; }
-  .doc-badge { position:relative; }
-  .doc-count { position:absolute; top:-6px; right:-6px; background:#3d448f; color:#fff; font-size:10px; font-weight:800; padding:1px 4px; border-radius:6px; }
-  .sit-hint { text-align:center; color:#c8c4dc; font-size:13px; line-height:1.35; margin:14px 0 6px; }
+  .action-bar { position:relative; z-index:10; display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:8px; }
+  .sit-hint { text-align:center; color:#c8c4dc; font-size:12px; line-height:1.3; margin:10px 0 4px; }
+  .corner-btn { position:fixed; z-index:25; width:40px; height:32px; border-radius:8px; border:none; font-weight:800; cursor:pointer; color:#fff; font-size:14px; }
+  .doc-count { position:absolute; top:-5px; right:-5px; background:#3d448f; color:#fff; font-size:9px; font-weight:800; padding:1px 4px; border-radius:6px; }
 
   .tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; background:#141221; padding:6px; border-radius:10px; margin-bottom:10px; }
   .tab { padding:8px 4px; text-align:center; border-radius:8px; font-size:11px; font-weight:700; cursor:pointer; background:#26233b; }
@@ -771,7 +705,7 @@ const HTML = `<!doctype html>
   .bottom-nav { position:fixed; bottom:0; left:0; right:0; display:grid; grid-template-columns:repeat(5,1fr); background:#181529; border-top:1px solid #353054; z-index:20; }
   .nav-item { padding:8px 4px; text-align:center; font-size:11px; cursor:pointer; color:#b8b4d4; }
   .nav-item.active { background:#353054; color:#fff; font-weight:700; }
-  .drawer { position:fixed; top:0; right:0; bottom:0; width:84%; max-width:340px; background:#29263d; z-index:50; padding:16px; overflow:auto; box-shadow:-10px 0 30px rgba(0,0,0,.6); }
+  .drawer { position:fixed; top:0; right:0; bottom:0; width:84%; max-width:340px; background:#29263d; z-index:50; padding:16px; overflow:auto; }
   .menu-row { padding:13px 6px; border-bottom:1px solid #3c3857; cursor:pointer; font-weight:600; }
   .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.75); z-index:60; display:flex; align-items:center; justify-content:center; padding:14px; }
   .modal-card { width:100%; max-width:440px; background:#1e1b30; border:1px solid #443f66; border-radius:14px; padding:16px; max-height:90vh; overflow:auto; }
@@ -819,7 +753,7 @@ const HTML = `<!doctype html>
   </div>
   <div class="hero-card">
     <h3 style="margin:0">💼 БЭЛЭН МӨНГӨНИЙ ШИРЭЭ</h3>
-    <p style="margin:8px 0;font-size:14px">Game Group: All • Валют: MNT • Бооцооны төрөл: Аль ч</p>
+    <p style="margin:8px 0;font-size:14px">Game Group: All • Валют: MNT</p>
     <button class="btn btn-red" style="width:100%" onclick="goTab('tables')">ШИРЭЭНҮҮДИЙГ ХАРУУЛАХ</button>
   </div>
   <div class="hero-card" style="background:linear-gradient(180deg,#3a3f85,#26295c)">
@@ -845,14 +779,14 @@ const HTML = `<!doctype html>
 <div id="view-game" class="wrap hidden">
   <div class="g-topbar">
     <div class="g-top-left">
-      <button class="g-icon" title="Лобби" onclick="goTab('tables')">⌂</button>
-      <button class="g-pill-btn" title="Ширээ сэлгэх" onclick="goTab('tables')"></button>
-      <button class="g-plus" title="Шинэ ширээ" onclick="createTableModal()">+</button>
+      <button class="g-icon" onclick="goTab('tables')">⌂</button>
+      <button class="g-pill-btn" onclick="goTab('tables')"></button>
+      <button class="g-plus" onclick="createTableModal()">+</button>
     </div>
     <div class="g-top-right">
-      <button class="g-icon" title="Мэдээлэл" onclick="alert(gName.innerText + '\\n' + gStakes.innerText)">ⓘ</button>
-      <button class="g-icon" title="Касс" onclick="goTab('cash')">⚙</button>
-      <button class="g-icon" title="Цэс" onclick="toggleTableMenu()">☰</button>
+      <button class="g-icon" onclick="alert(gName.innerText + '\\n' + gStakes.innerText)">ⓘ</button>
+      <button class="g-icon" onclick="goTab('cash')">⚙</button>
+      <button class="g-icon" onclick="toggleTableMenu()">☰</button>
       <div class="g-bb-box">
         <div class="g-bb-lbl">BADBEAT</div>
         <div class="g-bb-val" id="gBadbeat">53,180.32</div>
@@ -863,7 +797,7 @@ const HTML = `<!doctype html>
 
   <div id="tableMenu" class="drop-menu hidden">
     <div class="drop-grid">
-      <button class="btn btn-red" onclick="tableCmd('stand_up');toggleTableMenu(false)">Суудлаас босох</button>
+      <button class="btn btn-red" onclick="tableCmd('stand_up');toggleTableMenu(false)">Босох</button>
       <button class="btn btn-blue" onclick="goTab('tables');toggleTableMenu(false)">Лобби</button>
       <button class="btn btn-gold" onclick="goTab('cash');toggleTableMenu(false)">Касс</button>
     </div>
@@ -871,14 +805,14 @@ const HTML = `<!doctype html>
 
   <div class="felt">
     <div class="center-hud">
-      <div class="pot-pill">Пот: <b id="gPot">10,000</b></div>
+      <div class="pot-pill">Пот: <b id="gPot">0</b></div>
       <div class="comm-cards" id="gComm"></div>
       <div class="chip-stack-wrap">
         <span class="chip-disc"></span>
-        <span class="chip-disc" style="margin-left:-14px"></span>
-        <span class="chip-amt-txt" id="gChipPot">7.5K / 10K</span>
+        <span class="chip-disc" style="margin-left:-12px"></span>
+        <span class="chip-amt-txt" id="gChipPot">0</span>
       </div>
-      <div class="t-title-main" id="gName">🔥 ОМАХА "БАДМААРАГ" $200</div>
+      <div class="t-title-main" id="gName">ОМАХА "БАДМААРАГ" $200</div>
       <div class="t-title-sub" id="gTitleLine">Омаха Пот лимит</div>
       <div class="t-stakes" id="gStakes">Stakes: 2,500/5,000</div>
       <div class="t-timer" id="gTimer"></div>
@@ -891,11 +825,11 @@ const HTML = `<!doctype html>
     <button class="btn btn-blue" onclick="playerMove('call')">Call / Check</button>
     <button class="btn btn-red" onclick="playerMove('raise')">Raise</button>
   </div>
-  <div class="sit-hint">СУУХ гэсэн дээр<br>дарж сууна уу</div>
+  <div class="sit-hint">СУУХ гэсэн дээр дарж сууна уу</div>
 
-  <button class="corner-btn" style="left:12px;bottom:112px;background:#c62828" onclick="goTab('chat')">💬</button>
-  <button class="corner-btn doc-badge" style="left:12px;bottom:66px;background:#3d448f" onclick="goTab('cash')">📄<span class="doc-count">2</span></button>
-  <button class="corner-btn" style="right:12px;bottom:66px;background:#3d448f" onclick="toggleTableMenu()">✓</button>
+  <button class="corner-btn" style="left:10px;bottom:148px;background:#c62828" onclick="goTab('chat')">💬</button>
+  <button class="corner-btn" style="left:10px;bottom:112px;background:#3d448f" onclick="goTab('cash')">📄<span class="doc-count">2</span></button>
+  <button class="corner-btn" style="right:10px;bottom:112px;background:#3d448f" onclick="toggleTableMenu()">✓</button>
 </div>
 
 <div id="view-cash" class="wrap hidden">
@@ -915,7 +849,6 @@ const HTML = `<!doctype html>
       </div>
       <div class="bank-dark">IBAN: <b id="bankIbanTxt"></b></div>
     </div>
-    <p style="font-size:13px;text-align:center;color:#ffd54f">Гүйлгээний утга дээр зөвхөн өөрийн <b>Тоглогчийн нэрийг</b> бичнэ үү.</p>
     <input id="depAmt" type="number" placeholder="Дүн (жишээ: 10000)">
     <button class="btn btn-gold" style="width:100%" onclick="sendDeposit('BANK')">ЦЭНЭГЛЭЛТ ИЛГЭЭХ</button>
     <div id="depMsg" style="margin-top:8px;font-size:13px;color:#9ef0b8"></div>
@@ -957,9 +890,9 @@ const HTML = `<!doctype html>
 <script>
 let STATE = { user:null, tables:[], chat:[], tournaments:[], currentTable:null, currentTableObj:null, bank:null, clockOffset:0 };
 const SEAT_POS = [
-  {left:"50%",top:"96%"}, {left:"22%",top:"83%"}, {left:"14%",top:"63%"},
-  {left:"14%",top:"35%"}, {left:"22%",top:"14%"}, {left:"78%",top:"14%"},
-  {left:"86%",top:"35%"}, {left:"86%",top:"63%"}, {left:"78%",top:"83%"}
+  {left:"50%",top:"97%"}, {left:"19%",top:"84%"}, {left:"12%",top:"63%"},
+  {left:"12%",top:"34%"}, {left:"22%",top:"13%"}, {left:"78%",top:"13%"},
+  {left:"88%",top:"34%"}, {left:"88%",top:"63%"}, {left:"81%",top:"84%"}
 ];
 
 async function bootstrap() {
@@ -1027,8 +960,7 @@ async function enterTable(id,hasPin,presetPin=""){
 function renderTable(t){
   STATE.currentTableObj=t;
   if(t.serverNow) STATE.clockOffset = t.serverNow - Date.now();
-
-  gName.innerText="🔥 " + t.name;
+  gName.innerText=t.name;
   gMeta.innerText="Hand #" + t.handId;
   gBadbeat.innerText=fmtMoney2(t.badbeat||53180.32);
   gPot.innerText=Number(t.pot||0).toLocaleString();
@@ -1083,9 +1015,7 @@ function updateCountdownText(){
   gTimer.innerText = t.lastAction || "";
 }
 function commCardHtml(c){
-  const suit = c.slice(-1);
-  const rank = c.slice(0, -1);
-  const red = suit === "♥" || suit === "♦";
+  const suit = c.slice(-1), rank = c.slice(0, -1), red = suit === "♥" || suit === "♦";
   return '<span class="card ' + (red?'red':'') + '"><span class="c-top">' + rank + '</span><span class="c-suit">' + suit + '</span></span>';
 }
 async function sit(seat){ const d=await (await fetch("/api/table/"+STATE.currentTable,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"sit",username:STATE.user.username,seat})})).json(); if(!d.ok) return alert(d.error); renderTable(d.table); refreshUser(); }
@@ -1102,7 +1032,7 @@ async function sendDeposit(method){
   if(!STATE.user) return openAuth("login");
   const amount=Number(method==="CRYPTO"?cryAmt.value:depAmt.value);
   const d=await (await fetch("/api/deposit/request",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:STATE.user.username,amount,method})})).json();
-  depMsg.innerText=d.ok?"Хүсэлт илгээгдлээ (ID: " + d.request.id + "). Админ батлахад чип орно.":d.error;
+  depMsg.innerText=d.ok?"Хүсэлт илгээгдлээ (ID: " + d.request.id + ").":d.error;
   refreshUser();
 }
 async function refreshUser(){ if(!STATE.user) return; const d=await (await fetch("/api/user/refresh",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:STATE.user.username})})).json(); if(d.user){ STATE.user=d.user; localStorage.setItem("wp_user",JSON.stringify(d.user)); renderTopUser(); renderCashTabs(); } }
