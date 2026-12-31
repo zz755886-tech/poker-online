@@ -51,10 +51,7 @@ async function getSessionUser(env, req) {
   if (!token) return null;
   const now = Math.floor(Date.now() / 1000);
   const row = await env.DB.prepare(
-    `SELECT u.id, u.username, u.balance
-     FROM sessions s
-     JOIN users u ON u.id = s.user_id
-     WHERE s.token = ? AND s.expires_at > ?`
+    "SELECT u.id, u.username, u.balance FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires_at > ?"
   )
     .bind(token, now)
     .first();
@@ -240,7 +237,7 @@ export class PokerRoom {
   async buyIn(userId, username, amount, preferredSeat) {
     await this.loadTable();
     if (!Number.isFinite(amount) || amount < this.table.bigBlind * 5) {
-      return { ok: false, error: `Хамгийн бага buy-in ${this.table.bigBlind * 5}` };
+      return { ok: false, error: "Хамгийн бага buy-in " + (this.table.bigBlind * 5) };
     }
     const existing = this.table.seats.find((s) => s.userId === userId);
     if (existing) return { ok: false, error: "Та аль хэдийн ширээнд суусан байна" };
@@ -252,14 +249,14 @@ export class PokerRoom {
     if (!target) return { ok: false, error: "Сул суудал алга" };
 
     const debit = await this.env.DB.prepare(
-      `UPDATE users SET balance = balance - ? WHERE id = ? AND balance >= ?`
+      "UPDATE users SET balance = balance - ? WHERE id = ? AND balance >= ?"
     )
       .bind(amount, userId, amount)
       .run();
     if ((debit.meta?.changes || 0) === 0) return { ok: false, error: "Баланс хүрэлцэхгүй байна" };
 
     await this.env.DB.prepare(
-      `INSERT INTO transactions (user_id, type, amount, status, note) VALUES (?, 'BUY_IN', ?, 'APPROVED', 'Table buy-in')`
+      "INSERT INTO transactions (user_id, type, amount, status, note) VALUES (?, 'BUY_IN', ?, 'APPROVED', 'Table buy-in')"
     )
       .bind(userId, amount)
       .run();
@@ -297,9 +294,9 @@ export class PokerRoom {
     seat.acted = false;
 
     if (payout > 0) {
-      await this.env.DB.prepare(`UPDATE users SET balance = balance + ? WHERE id = ?`).bind(payout, userId).run();
+      await this.env.DB.prepare("UPDATE users SET balance = balance + ? WHERE id = ?").bind(payout, userId).run();
       await this.env.DB.prepare(
-        `INSERT INTO transactions (user_id, type, amount, status, note) VALUES (?, 'CASH_OUT', ?, 'APPROVED', 'Table cash-out')`
+        "INSERT INTO transactions (user_id, type, amount, status, note) VALUES (?, 'CASH_OUT', ?, 'APPROVED', 'Table cash-out')"
       )
         .bind(userId, payout)
         .run();
@@ -399,7 +396,7 @@ export class PokerRoom {
   async handleMessage(ws, msg) {
     if (msg.type === "auth") {
       const user = await getSessionUser(this.env, new Request("https://local", {
-        headers: { cookie: `poker_session=${msg.token || ""}` },
+        headers: { cookie: "poker_session=" + (msg.token || "") },
       }));
       if (user) this.sockets.set(ws, { userId: user.id });
       ws.send(JSON.stringify({ type: "state", table: this.publicTable() }));
@@ -503,7 +500,7 @@ export class PokerRoom {
         }
       }
       bestSeat.stack += t.pot;
-      t.lastWinner = { username: bestSeat.username, amount: t.pot, hand: `Tier ${bestScore[0]}` };
+      t.lastWinner = { username: bestSeat.username, amount: t.pot, hand: "Tier " + bestScore[0] };
       t.turnSeat = -1;
       await this.saveTable();
       this.broadcast();
@@ -642,13 +639,14 @@ function renderTable(t){
   stageText.textContent = t.stage;
   potText.textContent = t.pot;
   commText.textContent = (t.community||[]).join(" ") || "-";
-  winText.textContent = t.lastWinner ? `Ялагч: ${t.lastWinner.username} (+${t.lastWinner.amount}₮)` : "";
-  seatsBox.innerHTML = t.seats.map(s => `
-    <div class="seat ${t.turnSeat===s.seat?"turn":""}">
-      <div><b>Суудал ${s.seat+1}</b>: ${s.username || "Сул"}</div>
-      <div class="muted">Stack: ${s.stack}₮ | Bet: ${s.bet}₮ ${s.folded?"| Fold":""}</div>
-      <div>${(s.cards||[]).join(" ")}</div>
-    </div>`).join("");
+  winText.textContent = t.lastWinner ? ("Ялагч: " + t.lastWinner.username + " (+" + t.lastWinner.amount + "₮)") : "";
+  seatsBox.innerHTML = t.seats.map(s =>
+    '<div class="seat ' + (t.turnSeat===s.seat?"turn":"") + '">' +
+      '<div><b>Суудал ' + (s.seat+1) + '</b>: ' + (s.username || "Сул") + '</div>' +
+      '<div class="muted">Stack: ' + s.stack + '₮ | Bet: ' + s.bet + '₮ ' + (s.folded?"| Fold":"") + '</div>' +
+      '<div>' + (s.cards||[]).join(" ") + '</div>' +
+    '</div>'
+  ).join("");
 }
 async function buyIn(){ const r = await api("/api/table/buyin",{method:"POST",body:JSON.stringify({amount:Number(buyAmt.value)})}); if(r.error) alert(r.error); refreshMe(); }
 async function cashOut(){ const r = await api("/api/table/cashout",{method:"POST"}); if(r.error) alert(r.error); refreshMe(); }
@@ -659,7 +657,7 @@ async function createTx(){
 }
 async function loadTx(){
   const d = await api("/api/transactions");
-  txList.innerHTML = (d.items||[]).map(x=>`#${x.id} ${x.type} ${x.amount}₮ [${x.status}]`).join("<br>");
+  txList.innerHTML = (d.items||[]).map(x=>"#" + x.id + " " + x.type + " " + x.amount + "₮ [" + x.status + "]").join("<br>");
 }
 async function addBank(){
   await api("/api/bank-accounts",{method:"POST",body:JSON.stringify({bank_name:bankName.value, account_no:accNo.value, holder_name:holder.value})});
@@ -667,7 +665,7 @@ async function addBank(){
 }
 async function loadBanks(){
   const d = await api("/api/bank-accounts");
-  bankList.innerHTML = (d.items||[]).map(x=>`#${x.id} ${x.bank_name} ${x.account_no} (${x.holder_name}) <button class="sec" onclick="delBank(${x.id})">x</button>`).join("<br>");
+  bankList.innerHTML = (d.items||[]).map(x=>"#" + x.id + " " + x.bank_name + " " + x.account_no + " (" + x.holder_name + ') <button class="sec" onclick="delBank(' + x.id + ')">x</button>').join("<br>");
 }
 async function delBank(id){ await api("/api/bank-accounts/"+id,{method:"DELETE"}); loadBanks(); }
 refreshMe();
@@ -688,15 +686,16 @@ async function load(){
   const r = await fetch("/api/admin/transactions?status=PENDING",{headers:{"X-Admin-Key":key.value}});
   const d = await r.json();
   if(d.error) return alert(d.error);
-  list.innerHTML = (d.items||[]).map(x=>`
-    <div style="border:1px solid #333;padding:8px;margin:6px 0">
-      #${x.id} user=${x.username} ${x.type} <b>${x.amount}₮</b> ref=${x.ref_id||"-"}
-      <button onclick="decide(${x.id},'approve')">Approve</button>
-      <button onclick="decide(${x.id},'reject')">Reject</button>
-    </div>`).join("");
+  list.innerHTML = (d.items||[]).map(x =>
+    '<div style="border:1px solid #333;padding:8px;margin:6px 0">' +
+      '#' + x.id + ' user=' + x.username + ' ' + x.type + ' <b>' + x.amount + '₮</b> ref=' + (x.ref_id||"-") +
+      ' <button onclick="decide(' + x.id + ",'approve')\">Approve</button>" +
+      ' <button onclick="decide(' + x.id + ",'reject')\">Reject</button>" +
+    '</div>'
+  ).join("");
 }
 async function decide(id, action){
-  const r = await fetch(`/api/admin/transactions/${id}/${action}`,{method:"POST",headers:{"X-Admin-Key":key.value}});
+  const r = await fetch("/api/admin/transactions/" + id + "/" + action,{method:"POST",headers:{"X-Admin-Key":key.value}});
   const d = await r.json();
   if(d.error) alert(d.error); else load();
 }
@@ -724,16 +723,16 @@ export default {
       const hash = await hashPassword(password, salt);
       try {
         const ins = await env.DB.prepare(
-          `INSERT INTO users (username, pass_hash, pass_salt, balance) VALUES (?, ?, ?, 0)`
+          "INSERT INTO users (username, pass_hash, pass_salt, balance) VALUES (?, ?, ?, 0)"
         )
           .bind(username.trim(), hash, salt)
           .run();
         const userId = ins.meta.last_row_id;
         const token = randomHex(24);
         const exp = Math.floor(Date.now() / 1000) + 86400 * 7;
-        await env.DB.prepare(`INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)`).bind(token, userId, exp).run();
+        await env.DB.prepare("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)").bind(token, userId, exp).run();
         return jsonRes({ ok: true, token }, 200, {
-          "set-cookie": `poker_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${86400 * 7}`,
+          "set-cookie": "poker_session=" + token + "; HttpOnly; SameSite=Lax; Path=/; Max-Age=" + (86400 * 7),
         });
       } catch {
         return jsonRes({ error: "Хэрэглэгчийн нэр бүртгэлтэй байна" }, 409);
@@ -742,21 +741,21 @@ export default {
 
     if (path === "/api/auth/login" && req.method === "POST") {
       const { username, password } = await req.json();
-      const row = await env.DB.prepare(`SELECT id, pass_hash, pass_salt FROM users WHERE username = ?`).bind(username).first();
+      const row = await env.DB.prepare("SELECT id, pass_hash, pass_salt FROM users WHERE username = ?").bind(username).first();
       if (!row) return jsonRes({ error: "Нэвтрэх мэдээлэл буруу" }, 401);
       const hash = await hashPassword(password, row.pass_salt);
       if (hash !== row.pass_hash) return jsonRes({ error: "Нэвтрэх мэдээлэл буруу" }, 401);
       const token = randomHex(24);
       const exp = Math.floor(Date.now() / 1000) + 86400 * 7;
-      await env.DB.prepare(`INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)`).bind(token, row.id, exp).run();
+      await env.DB.prepare("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)").bind(token, row.id, exp).run();
       return jsonRes({ ok: true, token }, 200, {
-        "set-cookie": `poker_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${86400 * 7}`,
+        "set-cookie": "poker_session=" + token + "; HttpOnly; SameSite=Lax; Path=/; Max-Age=" + (86400 * 7),
       });
     }
 
     if (path === "/api/auth/logout" && req.method === "POST") {
       const user = await getSessionUser(env, req);
-      if (user?.token) await env.DB.prepare(`DELETE FROM sessions WHERE token = ?`).bind(user.token).run();
+      if (user?.token) await env.DB.prepare("DELETE FROM sessions WHERE token = ?").bind(user.token).run();
       return jsonRes({ ok: true }, 200, { "set-cookie": "poker_session=; Path=/; Max-Age=0" });
     }
 
@@ -786,14 +785,14 @@ export default {
     }
 
     if (path === "/api/bank-accounts" && req.method === "GET") {
-      const rows = await env.DB.prepare(`SELECT * FROM bank_accounts WHERE user_id = ? ORDER BY id DESC`).bind(user.id).all();
+      const rows = await env.DB.prepare("SELECT * FROM bank_accounts WHERE user_id = ? ORDER BY id DESC").bind(user.id).all();
       return jsonRes({ items: rows.results || [] });
     }
 
     if (path === "/api/bank-accounts" && req.method === "POST") {
       const { bank_name, account_no, holder_name } = await req.json();
       await env.DB.prepare(
-        `INSERT INTO bank_accounts (user_id, bank_name, account_no, holder_name) VALUES (?, ?, ?, ?)`
+        "INSERT INTO bank_accounts (user_id, bank_name, account_no, holder_name) VALUES (?, ?, ?, ?)"
       )
         .bind(user.id, bank_name, account_no, holder_name)
         .run();
@@ -802,12 +801,12 @@ export default {
 
     if (path.startsWith("/api/bank-accounts/") && req.method === "DELETE") {
       const id = Number(path.split("/").pop());
-      await env.DB.prepare(`DELETE FROM bank_accounts WHERE id = ? AND user_id = ?`).bind(id, user.id).run();
+      await env.DB.prepare("DELETE FROM bank_accounts WHERE id = ? AND user_id = ?").bind(id, user.id).run();
       return jsonRes({ ok: true });
     }
 
     if (path === "/api/transactions" && req.method === "GET") {
-      const rows = await env.DB.prepare(`SELECT * FROM transactions WHERE user_id = ? ORDER BY id DESC LIMIT 30`).bind(user.id).all();
+      const rows = await env.DB.prepare("SELECT * FROM transactions WHERE user_id = ? ORDER BY id DESC LIMIT 30").bind(user.id).all();
       return jsonRes({ items: rows.results || [] });
     }
 
@@ -818,12 +817,12 @@ export default {
       }
       const amt = Math.floor(Number(amount));
       if (type === "WITHDRAW") {
-        const upd = await env.DB.prepare(`UPDATE users SET balance = balance - ? WHERE id = ? AND balance >= ?`).bind(amt, user.id, amt).run();
+        const upd = await env.DB.prepare("UPDATE users SET balance = balance - ? WHERE id = ? AND balance >= ?").bind(amt, user.id, amt).run();
         if ((upd.meta?.changes || 0) === 0) return jsonRes({ error: "Баланс хүрэлцэхгүй байна" }, 400);
       }
       try {
         await env.DB.prepare(
-          `INSERT INTO transactions (user_id, type, amount, ref_id, status, note) VALUES (?, ?, ?, ?, 'PENDING', ?)`
+          "INSERT INTO transactions (user_id, type, amount, ref_id, status, note) VALUES (?, ?, ?, ?, 'PENDING', ?)"
         )
           .bind(user.id, type, amt, ref_id || null, note || null)
           .run();
@@ -840,7 +839,7 @@ export default {
       if (path === "/api/admin/transactions" && req.method === "GET") {
         const status = url.searchParams.get("status") || "PENDING";
         const rows = await env.DB.prepare(
-          `SELECT t.*, u.username FROM transactions t JOIN users u ON u.id = t.user_id WHERE t.status = ? ORDER BY t.id DESC LIMIT 100`
+          "SELECT t.*, u.username FROM transactions t JOIN users u ON u.id = t.user_id WHERE t.status = ? ORDER BY t.id DESC LIMIT 100"
         )
           .bind(status)
           .all();
@@ -851,20 +850,20 @@ export default {
       if (m && req.method === "POST") {
         const id = Number(m[1]);
         const decision = m[2];
-        const tx = await env.DB.prepare(`SELECT * FROM transactions WHERE id = ?`).bind(id).first();
+        const tx = await env.DB.prepare("SELECT * FROM transactions WHERE id = ?").bind(id).first();
         if (!tx) return jsonRes({ error: "Олдсонгүй" }, 404);
         if (tx.status !== "PENDING") return jsonRes({ error: "Шийдвэрлэгдсэн байна" }, 400);
 
         if (decision === "approve") {
           if (tx.type === "DEPOSIT") {
-            await env.DB.prepare(`UPDATE users SET balance = balance + ? WHERE id = ?`).bind(tx.amount, tx.user_id).run();
+            await env.DB.prepare("UPDATE users SET balance = balance + ? WHERE id = ?").bind(tx.amount, tx.user_id).run();
           }
-          await env.DB.prepare(`UPDATE transactions SET status = 'APPROVED' WHERE id = ?`).bind(id).run();
+          await env.DB.prepare("UPDATE transactions SET status = 'APPROVED' WHERE id = ?").bind(id).run();
         } else {
           if (tx.type === "WITHDRAW") {
-            await env.DB.prepare(`UPDATE users SET balance = balance + ? WHERE id = ?`).bind(tx.amount, tx.user_id).run();
+            await env.DB.prepare("UPDATE users SET balance = balance + ? WHERE id = ?").bind(tx.amount, tx.user_id).run();
           }
-          await env.DB.prepare(`UPDATE transactions SET status = 'REJECTED' WHERE id = ?`).bind(id).run();
+          await env.DB.prepare("UPDATE transactions SET status = 'REJECTED' WHERE id = ?").bind(id).run();
         }
         return jsonRes({ ok: true });
       }
