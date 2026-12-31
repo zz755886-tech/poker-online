@@ -631,7 +631,7 @@ async function refreshMe(){
 function connectWs(){
   if(ws) ws.close();
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  ws = new WebSocket(`${proto}//${location.host}/ws`);
+  ws = new WebSocket(proto + "//" + location.host + "/ws");
   ws.onopen = () => ws.send(JSON.stringify({type:"auth", token:sessionToken}));
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
