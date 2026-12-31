@@ -2,6 +2,19 @@ name = "poker-online"
 main = "src/worker.js"
 compatibility_date = "2026-12-24"
 
-[[kv_namespaces]]
-binding = "POKER_DB"
-id = "49919f8f217b4593a6e1610a714fab85"
+[vars]
+RAKE_BPS = "0"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "poker_db"
+database_id = "8506206b-e3bd-4f49-..."
+
+[durable_objects]
+bindings = [
+  { name = "POKER_ROOM", class_name = "PokerRoom" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PokerRoom"]
