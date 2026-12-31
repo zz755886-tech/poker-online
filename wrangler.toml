@@ -8,7 +8,7 @@ RAKE_BPS = "0"
 [[d1_databases]]
 binding = "DB"
 database_name = "poker_db"
-database_id = "8506206b-e3bd-4f49-ac29-5ab4e33d4167"
+database_id = "8506306b-e3bd-4f49-ac29-3ab4e33d4187"
 
 [durable_objects]
 bindings = [
